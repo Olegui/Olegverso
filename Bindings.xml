@@ -1,0 +1,38 @@
+<Bindings>
+	<Binding name="OLEGVERSO_TOGGLE" category="ADDONS">
+		Olegverso_Toggle()
+	</Binding>
+	<Binding name="OLEGVERSO_STOP" category="ADDONS">
+		Olegverso.StopAll()
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_1" category="ADDONS">
+		Olegverso.PlaySlot(1)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_2" category="ADDONS">
+		Olegverso.PlaySlot(2)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_3" category="ADDONS">
+		Olegverso.PlaySlot(3)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_4" category="ADDONS">
+		Olegverso.PlaySlot(4)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_5" category="ADDONS">
+		Olegverso.PlaySlot(5)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_6" category="ADDONS">
+		Olegverso.PlaySlot(6)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_7" category="ADDONS">
+		Olegverso.PlaySlot(7)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_8" category="ADDONS">
+		Olegverso.PlaySlot(8)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_9" category="ADDONS">
+		Olegverso.PlaySlot(9)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_10" category="ADDONS">
+		Olegverso.PlaySlot(10)
+	</Binding>
+</Bindings>
