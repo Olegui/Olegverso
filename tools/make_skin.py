@@ -6,11 +6,12 @@ Lê art-src/Janela.png (feita por clean_window.py) e art-src/pecas-original.jpg.
 """
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageOps
 
 ROOT = Path(__file__).parent.parent
 UNIT = 2496 / 900  # pixels da arte por unidade da janela
-FRAME = (90, 92, 2406, 1592)  # a moldura, com uma folga
+WIDTH, HEIGHT = 836, 586  # tamanho da janela, em unidades
+ONLINE = (270, 336)  # tamanho da janela de quem está online
 SHARP = 2  # pixels de textura por unidade nas peças
 
 # nome: x, y, w, h no molde de peças, em unidades de 600 x 400
@@ -20,6 +21,12 @@ PIECES = {
     "check": (360, 244, 24, 24), "checkOn": (410, 244, 24, 24),
     "drop": (365, 149, 190, 30), "button": (25, 240, 72, 32), "buttonOn": (117, 240, 72, 32),
     "buttonRed": (209, 240, 72, 32), "disc": (305, 242, 28, 28),
+}
+
+# Pontas que não esticam, à esquerda e à direita, em pixels da textura.
+CAPS = {
+    "pad": (33, 33), "padOn": (33, 33), "tab": (24, 24), "tabOn": (24, 24), "drop": (39, 91), "search": (36, 84),
+    "button": (24, 24), "buttonOn": (24, 24), "buttonRed": (24, 24),
 }
 
 # O miolo das abas da arte tem costura, que atrapalha a leitura: fica só a moldura, com couro liso dentro.
@@ -41,17 +48,116 @@ def save(image, name):
     image.save(ROOT / "Art" / name, format="TGA", compression=None)
 
 
+def shape(size, kind, cut=0):
+    """Máscara de um recorte: círculo, cápsula ou retângulo de cantos chanfrados."""
+    w, h = size[0] * 4, size[1] * 4
+    mask, cut = Image.new("L", (w, h)), cut * 4
+    draw = ImageDraw.Draw(mask)
+    if kind == "round":
+        draw.rounded_rectangle((0, 0, w - 1, h - 1), h // 2, 255)
+    else:
+        draw.polygon([(cut, 0), (w - cut, 0), (w, cut), (w, h - cut), (w - cut, h), (cut, h), (0, h - cut), (0, cut)], 255)
+    return mask.resize(size, Image.LANCZOS)
+
+
+def nine(piece, size, edge):
+    """Estica só o meio e os lados: os cantos ficam no tamanho original."""
+    w, h = piece.size
+    out = Image.new(piece.mode, size)
+    xs, ys = ((0, edge), (edge, w - edge), (w - edge, w)), ((0, edge), (edge, h - edge), (h - edge, h))
+    to_x = ((0, edge), (edge, size[0] - edge), (size[0] - edge, size[0]))
+    to_y = ((0, edge), (edge, size[1] - edge), (size[1] - edge, size[1]))
+    for (l, r), (x0, x1) in zip(xs, to_x):
+        for (t, b), (y0, y1) in zip(ys, to_y):
+            out.paste(piece.crop((l, t, r, b)).resize((x1 - x0, y1 - y0), Image.LANCZOS), (x0, y0))
+    return out
+
+
+px = lambda v: round(v * UNIT)
+
+
+def frame(width, height):
+    """Madeira e moldura em qualquer tamanho, com pedaços da arte original. Devolve a tela e a função que cola nela."""
+    art = Image.open(ROOT / "art-src" / "Janela.png").convert("RGB")
+    size = (round(width * UNIT), round(height * UNIT))
+
+    # Tábuas: as duas faixas de madeira limpa do cabeçalho, espelhadas para os lados.
+    canvas = Image.new("RGBA", size)
+    planks = [art.crop((995, 142, 2035, 186)), art.crop((1000, 302, 1470, 336))]
+    y = n = 0
+    while y < size[1]:
+        plank, x, flip = planks[n % 2], 0, n % 4 > 1
+        while x < size[0]:
+            canvas.paste(ImageOps.mirror(plank) if flip else plank, (x, y))
+            x, flip = x + plank.width, not flip
+        y, n = y + plank.height, n + 1
+
+    # Moldura: cantos inteiros, lados com as tiras de couro, e o alto e o pé sem elas.
+    corner = 128
+    keyed = key_magenta(art)
+    left, top, right, bottom = 98, 100, 2398, 1583
+    clear = Image.new("RGBA", size)
+    ring = 38
+    for y0, to in ((top, 0), (bottom - ring, size[1] - ring)):
+        clean = keyed.crop((1200, y0, 1950, y0 + ring))
+        half = (size[0] - 200) // 2
+        clear.paste(clean.resize((half, ring), Image.LANCZOS), (100, to))
+        clear.paste(ImageOps.mirror(clean).resize((size[0] - 200 - half, ring), Image.LANCZOS), (100 + half, to))
+    for x0, to in ((left, 0), (right - ring - 14, size[0] - ring - 14)):
+        side = keyed.crop((x0, top + corner, x0 + ring + 14, bottom - corner))
+        clear.paste(side.resize((ring + 14, size[1] - 2 * 105), Image.LANCZOS), (to, 105))
+    inner = Image.new("L", size, 0)
+    ImageDraw.Draw(inner).rectangle((8, 8, size[0] - 9, size[1] - 9), 255)
+    canvas.putalpha(inner)
+    canvas.alpha_composite(clear)
+    for flip_y in (False, True):
+        for flip_x in (False, True):
+            piece = keyed.crop((left, top, left + corner, top + corner))
+            mask = Image.new("L", (corner, corner))
+            ImageDraw.Draw(mask).polygon([(0, 0), (122, 0), (100, 44), (46, 44), (44, 100), (0, 122)], 255)
+            piece.putalpha(ImageChops.multiply(piece.getchannel("A"), mask))
+            hole = mask
+            if flip_x:
+                piece, hole = ImageOps.mirror(piece), ImageOps.mirror(hole)
+            if flip_y:
+                piece, hole = ImageOps.flip(piece), ImageOps.flip(hole)
+            at = (size[0] - corner if flip_x else 0, size[1] - corner if flip_y else 0)
+            canvas.paste(piece, at, hole)
+
+    def put(crop, x, y, kind, cut=0, box=None):
+        piece = art.crop(crop)
+        if box:
+            piece = nine(piece, (px(box[0]), px(box[1])), box[2])
+        canvas.paste(piece, (px(x), px(y)), shape(piece.size, kind, cut))
+
+    return art, canvas, put
+
+
 def window():
-    art = Image.open(ROOT / "art-src" / "Janela.png")
-    frame = key_magenta(art).crop(FRAME)
-    height = 1020
-    width = round(frame.width * height / frame.height)
-    canvas = Image.new("RGBA", (2048, 1024))
-    canvas.paste(frame.resize((width, height), Image.LANCZOS), (0, 0))
-    save(canvas, "Window.tga")
-    icon = art.crop((146, 146, 324, 324)).convert("RGBA").resize((64, 64), Image.LANCZOS)  # o medalhão
-    save(icon, "Icon.tga")
-    return f"{{ w = {round(frame.width / UNIT / 2) * 2}, h = {round(frame.height / UNIT / 2) * 2}, right = {width / 2048:.5f}, bottom = {height / 1024:.5f} }}"
+    art, canvas, put = frame(WIDTH, HEIGHT)
+
+    put((632, 340, 2343, 1251), 21, 98, "cut", 12, (794, 358, 70))  # o painel do meio
+    put((143, 144, 326, 327), 25, 22, "round")  # o megafone
+    put((347, 170, 971, 298), 99, 32, "cut", 20)  # a placa do nome
+    put((154, 1467, 2340, 1533), 23, 516, "cut", 16, (676, 30, 24))  # a barra do som
+
+    out = canvas.resize((round(canvas.width * 1020 / canvas.height), 1020), Image.LANCZOS)
+    texture = Image.new("RGBA", (2048, 1024))
+    texture.paste(out, (0, 0))
+    save(texture, "Window.tga")
+    save(art.crop((146, 146, 324, 324)).convert("RGBA").resize((64, 64), Image.LANCZOS), "Icon.tga")  # o megafone
+    return f"{{ w = {WIDTH}, h = {HEIGHT}, right = {out.width / 2048:.5f}, bottom = {1020 / 1024:.5f} }}"
+
+
+def online():
+    """A janela pequena, com a lista de quem está com o addon ligado."""
+    _, canvas, put = frame(*ONLINE)
+    put((632, 340, 2343, 1251), 17, 54, "cut", 12, (ONLINE[0] - 34, ONLINE[1] - 96, 70))
+    out = canvas.resize((508, round(canvas.height * 508 / canvas.width)), Image.LANCZOS)
+    texture = Image.new("RGBA", (512, 1024))
+    texture.paste(out, (0, 0))
+    save(texture, "Online.tga")
+    return f"{{ w = {ONLINE[0]}, h = {ONLINE[1]}, right = {508 / 512:.5f}, bottom = {out.height / 1024:.5f} }}"
 
 
 def smooth(piece, top, bottom):
@@ -82,30 +188,40 @@ def pieces():
         assert found, name
         found = (area[0] + found[0] - 1, area[1] + found[1] - 1, area[0] + found[2] + 1, area[1] + found[3] + 1)
         assert abs(found[2] - found[0] - w) < 24 and abs(found[3] - found[1] - h) < 24, (name, found, w, h)
-        sharp = SHARP * 2 if name.startswith("pad") else SHARP
+        sharp = 3 if name.startswith("pad") else SHARP
         size = (round((found[2] - found[0]) * sharp / scale), round((found[3] - found[1]) * sharp / scale))
         piece = sheet.crop(found)
         if name in SMOOTH:
             piece = smooth(piece, *SMOOTH[name])
         made[name] = piece.resize(size, Image.LANCZOS)
+    # A busca e o fechar estão pintados na janela original.
+    art = Image.open(ROOT / "art-src" / "Janela.png").convert("RGB")
+    for name, area in (("search", (996, 188, 1478, 280)), ("close", (2258, 191, 2342, 275))):
+        piece = art.crop(area)
+        piece.putalpha(shape(piece.size, "round"))
+        made[name] = piece.resize((round(piece.width * SHARP / UNIT), round(piece.height * SHARP / UNIT)), Image.LANCZOS)
+    face = made["tabOn"].convert("RGB")
+    face = face.crop((24, 14, face.width - 24, face.height - 14)).resize((512, 32), Image.LANCZOS)
+    save(ImageEnhance.Brightness(face).enhance(0.55).convert("RGBA"), "Fill.tga")
     for name, piece in made.items():
         size = piece.size
         if x + size[0] > canvas.width:
             x, y, shelf = 0, y + shelf + 4, 0
         canvas.paste(piece, (x, y))
-        lines.append(f'  {name} = {{ {x}, {y}, {size[0]}, {size[1]} }},')
+        lines.append(f'  {name} = {{ {x}, {y}, {size[0]}, {size[1]}, {', '.join(map(str, CAPS.get(name, (0, 0))))} }},')
         x, shelf = x + size[0] + 4, max(shelf, size[1])
     assert y + shelf <= canvas.height
     save(canvas, "Pieces.tga")
     return lines
 
 
-frame, rows = window(), pieces()
+big, small, rows = window(), online(), pieces()
 (ROOT / "Art.lua").write_text("\n".join([
     "-- Gerado por tools/make_skin.py. Não edite.",
     "local _, ns = ...",
-    f"ns.WINDOW = {frame}",
-    "-- nome = { x, y, largura, altura }, em pixels de Pieces.tga (1024 x 512)",
+    f"ns.WINDOW = {big}",
+    f"ns.ONLINE = {small}",
+    "-- nome = { x, y, largura, altura, ponta esquerda, ponta direita }, em pixels de Pieces.tga (1024 x 512)",
     "ns.PIECES = {", *rows, "}", "",
 ]), encoding="utf-8", newline="\n")
-print(frame, *rows, sep="\n")
+print(big, small, *rows, sep="\n")

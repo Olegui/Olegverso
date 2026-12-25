@@ -22,7 +22,7 @@ New-Item -ItemType Directory $packDist | Out-Null
 $core = Join-Path $dist "Olegverso"
 if (Test-Path $core) { Remove-Item $core -Recurse -Force }
 New-Item -ItemType Directory $core | Out-Null
-"Olegverso.toc", "Bindings.xml", "Core.lua", "Vitals.lua", "Art.lua", "Window.lua", "Art" | ForEach-Object { Copy-Item (Join-Path $root $_) $core -Recurse }
+"Olegverso.toc", "Bindings.xml", "Core.lua", "Vitals.lua", "Fight.lua", "Art.lua", "Window.lua", "Art" | ForEach-Object { Copy-Item (Join-Path $root $_) $core -Recurse }
 
 Push-Location $root
 try { luajit tools/test.lua } finally { Pop-Location }

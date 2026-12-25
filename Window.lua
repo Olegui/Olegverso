@@ -2,24 +2,24 @@
 local _, ns = ...
 
 local ART = "Interface\\AddOns\\Olegverso\\Art\\"
-local CREAM, INK, DIM = { 1, 0.95, 0.85 }, { 0.12, 0.06, 0.01 }, { 0.82, 0.73, 0.6 }
+local GOLD, CREAM, DIM, INK = { 1, 0.82, 0.35 }, { 1, 0.95, 0.85 }, { 0.82, 0.73, 0.6 }, { 0.12, 0.06, 0.01 }
+-- off e on: peças de Art.lua, apagado e aceso. Aceso é sempre dourado: o que está escolhido ou tocando.
+local TAB, PAD, SLOT = { off = "tab", on = "tabOn" }, { off = "pad", on = "padOn" }, { off = "key", on = "keyOn" }
+local SMALL, RED, CLOSE = { off = "button", on = "buttonOn" }, { off = "buttonRed" }, { off = "close" }
+local CHECK = { off = "check", on = "checkOn" }
+
 local ALL = "Todos"
-local PAD_COLUMNS, PAD_ROWS, PEOPLE_ROWS = 2, 5, 10
+local LEFT, TOP, WIDTH, HEIGHT = 34, 110, 768, 334 -- o painel do meio
+local PEOPLE_ROWS, PAD_COLUMNS, PAD_ROWS = 10, 2, 5
 local CHANNELS = {
   { "Master", "Geral" }, { "SFX", "Efeitos" }, { "Music", "Música" }, { "Ambience", "Ambiente" }, { "Dialog", "Diálogo" },
 }
-local TARGETS = { { "GROUP", "Grupo" }, { "GUILD", "Guilda" } }
+local TARGETS = { { "SELF", "Só eu" }, { "GROUP", "Grupo" }, { "GUILD", "Guilda" } }
+local MIN_SCALE, MAX_SCALE = 0.6, 1.6
+local TOAST_FADE = 0.25 -- segundos para a mini janela aparecer ou sumir
 local GAPS = { 2, 3, 5, 10, 20, 30 }
 
-
 local window, sounds, config
-
-StaticPopupDialogs.OLEGVERSO_RELOAD = {
-  text = "O alerta de vida usa uma opção do próprio jogo, que só passa a valer depois de recarregar a interface. Recarregar agora?",
-  button1 = "Recarregar", button2 = "Depois",
-  OnAccept = function() ReloadUI() end,
-  timeout = 0, whileDead = true, hideOnEscape = true,
-}
 
 local function SoundLabel(ref)
   local sound = ns.sounds[ref]
@@ -156,35 +156,48 @@ local function Text(parent, font, x, y, w, h, align)
   return text
 end
 
-local function Piece(parent, layer, name)
-  local p = ns.PIECES[name]
-  local texture = parent:CreateTexture(nil, layer)
-  texture:SetTexture(ART .. "Pieces.tga")
-  texture:SetTexCoord(p[1] / 1024, (p[1] + p[3]) / 1024, p[2] / 512, (p[2] + p[4]) / 512)
-  texture:SetAllPoints()
-  return texture
-end
-
--- Botão com a arte de uma peça. O brilho do mouse é a própria peça, então tem sempre o formato dela.
-local function Button(parent, off, on, x, y, w, h)
-  local button = CreateFrame("Button", nil, parent)
-  Place(button, x, y, w, h)
-  button.off = Piece(button, "BACKGROUND", off)
-  button.on = Piece(button, "BACKGROUND", on or off)
-  local dark = off == "pad" or off == "tab" -- miolo escuro: somar a própria cor quase não aparece
-  button.glow = Piece(button, "HIGHLIGHT", dark and on or off)
-  button.glow:SetBlendMode("ADD")
-  button.glow:SetAlpha(dark and 0.2 or 0.45)
-  function button:SetLit(lit)
-    self.lit = lit
-    self.off:SetShown(not lit)
-    self.on:SetShown(lit)
-    if self.text then
-      self.text:SetTextColor(unpack(lit and INK or CREAM))
-      self.text:SetShadowColor(0, 0, 0, lit and 0 or 1)
+-- Uma peça da arte, em três partes: só o meio estica, e as pontas ficam inteiras em qualquer largura.
+local function Piece(parent, layer, name, w, h)
+  local p, parts = ns.PIECES[name], {}
+  local left, right, scale = p[5], p[6], h / p[4]
+  local a, b = left * scale, right * scale
+  for _, part in ipairs({ { 0, left, 0, a }, { left, p[3] - left - right, a, w - a - b }, { p[3] - right, right, w - b, b } }) do
+    if part[2] > 0 then
+      local texture = parent:CreateTexture(nil, layer)
+      texture:SetTexture(ART .. "Pieces.tga")
+      texture:SetTexCoord((p[1] + part[1]) / 1024, (p[1] + part[1] + part[2]) / 1024, p[2] / 512, (p[2] + p[4]) / 512)
+      Place(texture, part[3], 0, part[4], h)
+      parts[#parts + 1] = texture
     end
   end
-  button:SetLit(false)
+  return parts
+end
+
+local function Glow(parent, name, w, h, alpha)
+  for _, texture in ipairs(Piece(parent, "HIGHLIGHT", name, w, h)) do
+    texture:SetBlendMode("ADD")
+    texture:SetAlpha(alpha)
+  end
+end
+
+-- O brilho do mouse é a própria peça, então tem sempre o formato dela.
+local function Button(parent, style, x, y, w, h)
+  local button = CreateFrame("Button", nil, parent)
+  Place(button, x, y, w, h)
+  local off = Piece(button, "BACKGROUND", style.off, w, h)
+  local on = style.on and Piece(button, "BACKGROUND", style.on, w, h) or {}
+  local dark = style == TAB or style == PAD -- miolo escuro: somar a própria cor quase não aparece
+  Glow(button, dark and style.on or style.off, w, h, dark and 0.2 or 0.45)
+  function button:SetLit(lit)
+    self.lit = lit
+    for _, texture in ipairs(off) do texture:SetShown(not lit) end
+    for _, texture in ipairs(on) do texture:SetShown(lit) end
+    for _, text in ipairs({ self.text, self.note }) do
+      text:SetTextColor(unpack(lit and INK or text == self.note and DIM or CREAM))
+      text:SetShadowColor(0, 0, 0, lit and 0 or 1)
+    end
+  end
+  if style.on then button:SetLit(false) end
   return button
 end
 
@@ -200,8 +213,12 @@ end
 local function SoundTip(sound, slot)
   GameTooltip:SetText(sound.title)
   GameTooltip:AddLine(sound.group .. ", " .. math.ceil(sound.seconds) .. " s", 1, 1, 1)
-  GameTooltip:AddLine("Clique: toca para " .. (ns.db.target == "GUILD" and "a guilda" or "o grupo"))
-  GameTooltip:AddLine("Shift + clique: só você ouve")
+  if ns.db.target == "SELF" then
+    GameTooltip:AddLine("Clique: só você ouve")
+  else
+    GameTooltip:AddLine("Clique: toca para " .. (ns.db.target == "GUILD" and "a guilda" or "o grupo"))
+    GameTooltip:AddLine("Shift + clique: só você ouve")
+  end
   GameTooltip:AddLine(slot and "Botão direito: tecla, favoritos e som automático" or "Botão direito: favoritos e som automático")
 end
 
@@ -216,13 +233,12 @@ local function ClickSound(button, sound, mouse, slot)
 end
 
 -- Barra de rolagem em passos de uma linha. A roda do mouse vale em toda a bandeja.
-local function Scroll(tray, x, y, h, step, onChange)
+local function Scroll(tray, x, h, step, onChange)
   local bar = CreateFrame("Slider", nil, tray)
-  Place(bar, x, y, 9, h)
+  Place(bar, x, 0, 9, h)
   bar:SetOrientation("VERTICAL")
-  local thumb = Piece(bar, "ARTWORK", "thumb")
+  local thumb = Piece(bar, "ARTWORK", "thumb", 9, 52)[1]
   thumb:ClearAllPoints()
-  thumb:SetSize(9, 52)
   bar:SetThumbTexture(thumb)
   bar:SetMinMaxValues(0, 0)
   bar:SetValueStep(1)
@@ -239,24 +255,151 @@ local function Scroll(tray, x, y, h, step, onChange)
   return bar
 end
 
-local function BuildSounds(parent)
-  local page = CreateFrame("Frame", nil, parent)
+-- Mini janela de quem recebe um áudio: quem mandou, quanto falta e o Parar. Aparece e some sozinha.
+local toast
+local function BuildToast()
+  toast = CreateFrame("Frame", nil, UIParent)
+  toast:SetSize(260, 58)
+  local at = ns.db.toastAt
+  if at then toast:SetPoint("CENTER", UIParent, "BOTTOMLEFT", at.x, at.y) else toast:SetPoint("TOP", 0, -160) end
+  toast:SetFrameStrata("HIGH")
+  toast:SetClampedToScreen(true)
+  toast:SetMovable(true)
+  toast:EnableMouse(true)
+  toast:RegisterForDrag("LeftButton")
+  toast:SetScript("OnDragStart", function(self)
+    self.moving = true -- não some no meio do arrasto
+    self:StartMoving()
+  end)
+  toast:SetScript("OnDragStop", function(self)
+    self.moving = nil
+    self:StopMovingOrSizing()
+    local x, y = self:GetCenter()
+    ns.db.toastAt = { x = x, y = y }
+  end)
+  Piece(toast, "BACKGROUND", "pad", 260, 58)
+  toast.name = Text(toast, "GameFontNormal", 17, 10, 156, 18)
+  toast.name:SetWordWrap(false)
+  toast.name:SetTextColor(unpack(GOLD))
+  local bar = CreateFrame("StatusBar", nil, toast)
+  Place(bar, 17, 33, 156, 11)
+  local back = bar:CreateTexture(nil, "BACKGROUND")
+  back:SetColorTexture(0, 0, 0, 0.55)
+  back:SetAllPoints()
+  bar:SetStatusBarTexture(ART .. "Fill.tga")
+  bar:SetMinMaxValues(0, 1)
+  local stop = Button(toast, RED, 180, 14, 66, 30)
+  stop.text = Text(stop, "GameFontNormal", 0, 0, 66, 30, "CENTER")
+  stop.text:SetText("Parar")
+  stop.text:SetTextColor(unpack(GOLD))
+  stop:SetScript("OnClick", function()
+    if toast.sample then toast.sample = nil else ns.StopHere() end
+  end)
+  toast.stop = stop
+  toast:SetScript("OnUpdate", function(self, delta)
+    local current = ns.db.toast and ns.current
+    local playing = current and current.from and current.ends > GetTime()
+    if playing then
+      self.name:SetText(Ambiguate(current.from, "short"))
+      bar:SetValue(1 - (current.ends - GetTime()) / ns.sounds[current.ref].seconds)
+    elseif self.sample then
+      self.name:SetText("Quem mandou")
+      bar:SetValue(0.5)
+    end
+    local on = playing or self.sample or self.moving
+    local alpha = math.max(0, math.min(1, self:GetAlpha() + (on and delta or -delta) / TOAST_FADE))
+    self:SetAlpha(alpha)
+    if alpha == 0 and not on then self:Hide() end
+  end)
+  toast:SetAlpha(0)
+  toast:Hide()
+end
+
+-- sample: fica parada na tela, para escolher o lugar dela.
+local function ShowToast(sample)
+  if not toast then BuildToast() end
+  toast.sample = sample
+  toast:Show()
+end
+
+function ns.OnReceive()
+  if ns.db.toast then ShowToast(toast and toast.sample) end
+end
+
+local function BuildSearch(page)
+  local search = CreateFrame("EditBox", "OlegversoSearch", page)
+  Place(search, LEFT, TOP, 360, 28)
+  local field = Piece(search, "BACKGROUND", "search", 360, 28)
+  search:SetFontObject("GameFontHighlight")
+  search:SetTextInsets(16, 38, 0, 0)
+  search:SetAutoFocus(false)
+  search:SetMaxLetters(40)
+  local hint = Text(search, "GameFontHighlight", 16, 0, 290, 28)
+  hint:SetText("Buscar áudio")
+  hint:SetTextColor(unpack(DIM))
+  search:SetScript("OnTextChanged", function(self)
+    hint:SetShown(self:GetText() == "")
+    page.Search()
+  end)
+  local function Focus(...)
+    for _, texture in ipairs(field) do texture:SetVertexColor(...) end
+  end
+  Focus(0.8, 0.8, 0.8) -- acende enquanto se digita
+  search:SetScript("OnEditFocusGained", function() Focus(1, 1, 1) end)
+  search:SetScript("OnEditFocusLost", function() Focus(0.8, 0.8, 0.8) end)
+  search:SetScript("OnEnterPressed", search.ClearFocus)
+  search:SetScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  window.search = search
+end
+
+local function BuildTargets(page)
+  Text(page, "GameFontHighlight", 410, TOP, 108, 28, "RIGHT"):SetText("Quem ouve")
+  local targets = {}
+  local function ShowTarget()
+    for value, button in pairs(targets) do button:SetLit(ns.db.target == value) end
+  end
+  for index, option in ipairs(TARGETS) do
+    local button = Button(page, SMALL, 530 + (index - 1) * 92, TOP - 1, 88, 30)
+    button.text = Text(button, "GameFontHighlight", 4, 0, 80, 30, "CENTER")
+    button.text:SetText(option[2])
+    button:SetScript("OnClick", function()
+      ns.db.target = option[1]
+      ShowTarget()
+    end)
+    Tip(button, function()
+      GameTooltip:SetText(option[2])
+      GameTooltip:AddLine("Quem ouve quando você clica em um áudio", 1, 1, 1)
+    end)
+    targets[option[1]] = button
+  end
+  ShowTarget()
+end
+
+local function BuildSounds()
+  local page = CreateFrame("Frame", nil, window)
   page:SetAllPoints()
+  BuildSearch(page)
+  BuildTargets(page)
+
   local tabs, pads, matches = {}, {}, {}
-  local people, seen = { { label = ALL } }, {}
+  local people, seen = { { label = ALL, count = #ns.list } }, {}
   for _, sound in ipairs(ns.list) do
     local key = sound.pack .. ": " .. sound.group
     if not seen[key] then
-      seen[key] = true
-      people[#people + 1] = { key = key, label = sound.group }
+      seen[key] = { key = key, label = sound.group, count = 0 }
+      people[#people + 1] = seen[key]
     end
+    seen[key].count = seen[key].count + 1
   end
   local chosen -- a pessoa escolhida; nil = todos
 
   local peopleTray = CreateFrame("Frame", nil, page)
-  Place(peopleTray, 32, 98, 149, 311)
-  local padTray = CreateFrame("Frame", nil, page)
-  Place(padTray, 203, 98, 602, 311)
+  Place(peopleTray, LEFT, 146, 146, 300)
+  local soundTray = CreateFrame("Frame", nil, page)
+  Place(soundTray, 190, 146, 612, 300)
   local peopleBar, padBar
 
   local function DrawPeople()
@@ -266,13 +409,14 @@ local function BuildSounds(parent)
       if person then
         tab.person = person
         tab.text:SetText(person.label)
-        tab:SetLit(person.key == chosen and parent.search:GetText() == "")
+        tab.note:SetText(tostring(person.count))
+        tab:SetLit(person.key == chosen and window.search:GetText() == "")
       end
     end
   end
 
   local function DrawPads()
-    local searching = parent.search:GetText() ~= ""
+    local searching = window.search:GetText() ~= ""
     for index, pad in ipairs(pads) do
       local sound = matches[index + padBar:Offset() * PAD_COLUMNS]
       pad.sound = sound
@@ -280,57 +424,55 @@ local function BuildSounds(parent)
       if sound then
         pad.text:SetText(sound.title)
         local owner = (searching or not chosen) and sound.group ~= "Outros"
-        pad.owner:SetText(owner and sound.group or "")
-        pad.text:SetWidth(owner and 158 or 237) -- o nome da pessoa ocupa a direita
+        pad.note:SetText(owner and sound.group or "")
+        pad.text:SetWidth(owner and 176 or 255) -- o nome da pessoa ocupa a direita
       end
     end
-    parent.Light()
+    window.Light()
   end
 
-  peopleBar = Scroll(peopleTray, 137, 14, 283, 3, DrawPeople)
-  padBar = Scroll(padTray, 582, 14, 283, 1, function()
+  peopleBar = Scroll(peopleTray, 137, 294, 3, DrawPeople)
+  padBar = Scroll(soundTray, 603, 294, 1, function()
     GameTooltip:Hide() -- o áudio debaixo do mouse mudou
     DrawPads()
   end)
 
   for index = 1, PEOPLE_ROWS do
-    local tab = Button(peopleTray, "tab", "tabOn", 5, 7 + (index - 1) * 30, 129, 27)
-    tab.text = Text(tab, "GameFontHighlight", 12, 0, 106, 27)
+    local tab = Button(peopleTray, TAB, 0, (index - 1) * 29.7, 133, 27)
+    tab.text = Text(tab, "GameFontHighlight", 12, 0, 82, 27)
     tab.text:SetWordWrap(false)
+    tab.note = Text(tab, "GameFontHighlightSmall", 96, 0, 25, 27, "RIGHT")
     tab:SetScript("OnClick", function(self)
       chosen = self.person.key
-      parent.search:SetText("")
-      parent.search:ClearFocus()
-      padBar:SetValue(0)
-      page.Refresh()
+      window.search:SetText("")
+      window.search:ClearFocus()
+      page.Search()
     end)
     tabs[index] = tab
   end
   for index = 1, PAD_COLUMNS * PAD_ROWS do
     local column, row = (index - 1) % PAD_COLUMNS, math.floor((index - 1) / PAD_COLUMNS)
-    local pad = Button(padTray, "pad", "padOn", 12 + column * 282, 7 + row * 60, 277, 57)
+    local pad = Button(soundTray, PAD, column * 300, row * 59.4, 295, 57)
     pad:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    pad.text = Text(pad, "GameFontHighlightMedium", 20, 0, 237, 57)
-    pad.owner = Text(pad, "GameFontHighlightSmall", 182, 0, 75, 57, "RIGHT")
-    pad.owner:SetWordWrap(false)
+    pad.text = Text(pad, "GameFontHighlightMedium", 20, 0, 255, 57)
+    pad.note = Text(pad, "GameFontHighlightSmall", 200, 0, 75, 57, "RIGHT")
+    pad.note:SetWordWrap(false)
+    pad:SetLit(false)
     pad:SetScript("OnClick", function(self, mouse) ClickSound(self, self.sound, mouse) end)
     Tip(pad, function(self) SoundTip(self.sound) end)
     pads[index] = pad
   end
-  local empty = Text(padTray, "GameFontHighlight", 60, 120, 480, 60, "CENTER")
+  local empty = Text(soundTray, "GameFontHighlight", 60, 120, 480, 60, "CENTER")
 
   function page.Light(lit)
     for _, pad in ipairs(pads) do
-      if pad.sound then
-        local on = lit(pad.sound.ref)
-        if on ~= pad.lit then pad:SetLit(on) end
-        pad.owner:SetTextColor(unpack(on and INK or DIM))
-      end
+      local on = pad.sound ~= nil and lit(pad.sound.ref)
+      if on ~= pad.lit then pad:SetLit(on) end
     end
   end
 
   function page.Refresh()
-    local query = ns.Fold(parent.search:GetText())
+    local query = ns.Fold(window.search:GetText())
     wipe(matches)
     for _, sound in ipairs(ns.list) do
       local match
@@ -353,54 +495,67 @@ local function BuildSounds(parent)
     padBar:SetValue(0)
     page.Refresh()
   end
+
+  function page.Reset()
+    chosen = nil
+    window.search:SetText("")
+    window.search:ClearFocus()
+    peopleBar:SetValue(0)
+    page.Search()
+  end
   return page
 end
 
-local function BuildConfig(parent)
-  local page = CreateFrame("Frame", nil, parent)
+local function BuildConfig()
+  local page = CreateFrame("Frame", nil, window)
   page:SetAllPoints()
-  local refresh, sections, section, y = {}, {}, nil, 0
+  local refresh, y = {}, 0
 
-  -- Cada seção é uma aba na bandeja da esquerda e uma folha na da direita.
+  local tray = CreateFrame("Frame", nil, page)
+  Place(tray, LEFT, TOP, WIDTH, HEIGHT)
+  local view = CreateFrame("ScrollFrame", nil, tray)
+  Place(view, 0, 0, 745, HEIGHT)
+  local section = CreateFrame("Frame", nil, view)
+  view:SetScrollChild(section)
+  local bar
+  bar = Scroll(tray, 759, HEIGHT, 35, function() view:SetVerticalScroll(bar:Offset()) end)
+
   local function Section(text)
-    local index = #sections + 1
-    section, y = CreateFrame("Frame", nil, page), 14
-    Place(section, 203, 98, 602, 311)
-    local tab = Button(page, "tab", "tabOn", 37, 105 + (index - 1) * 30, 129, 27)
-    tab.text = Text(tab, "GameFontHighlight", 12, 0, 118, 27)
-    tab.text:SetText(text)
-    tab:SetScript("OnClick", function() page.Show(index) end)
-    sections[index] = { sheet = section, tab = tab }
-  end
-  function page.Show(index)
-    for i, entry in ipairs(sections) do
-      entry.sheet:SetShown(i == index)
-      entry.tab:SetLit(i == index)
-    end
+    if y > 0 then y = y + 12 end
+    local title = Text(section, "GameFontNormalLarge", 9, y, 500, 26)
+    title:SetText(text)
+    title:SetTextColor(unpack(GOLD))
+    y = y + 34
   end
 
   local function Label(text)
-    Text(section, "GameFontHighlight", 20, y, 225, 28):SetText(text)
+    Text(section, "GameFontHighlight", 9, y, 280, 28):SetText(text)
   end
 
   local function Dropdown(text, build)
     local dropdown = CreateFrame("DropdownButton", nil, section)
-    Place(dropdown, 250, y, 200, 30)
-    Piece(dropdown, "BACKGROUND", "drop")
-    local glow = Piece(dropdown, "HIGHLIGHT", "drop")
-    glow:SetBlendMode("ADD")
-    glow:SetAlpha(0.45)
-    local label = Text(dropdown, "GameFontHighlight", 14, 0, 156, 30)
+    Place(dropdown, 300, y - 1, 240, 30)
+    dropdown:EnableMouseWheel(false) -- a roda é da página
+    Piece(dropdown, "BACKGROUND", "drop", 240, 30)
+    Glow(dropdown, "drop", 240, 30, 0.45)
+    local label = Text(dropdown, "GameFontHighlight", 14, 0, 190, 30)
     label:SetWordWrap(false)
     refresh[#refresh + 1] = function() label:SetText(text()) end
     dropdown:SetupMenu(function(_, root) build(root) end)
   end
 
-  local function Check(x, text, get, set)
-    local check = Button(section, "check", "checkOn", x, y + 3, 24, 24)
-    Text(check, "GameFontHighlight", 30, 0, 110, 24):SetText(text)
-    check:SetHitRectInsets(0, -90, 0, 0)
+  local function Check(x, text, get, set, width, tip)
+    width = width or 120
+    local check = Button(section, CHECK, x, y + 3, 24, 24)
+    Text(check, "GameFontHighlight", 30, 0, width, 24):SetText(text)
+    check:SetHitRectInsets(0, -6 - width, 0, 0)
     refresh[#refresh + 1] = function() check:SetLit(get() and true or false) end
+    if tip then
+      Tip(check, function()
+        GameTooltip:SetText(text)
+        GameTooltip:AddLine(tip, 1, 1, 1, true)
+      end)
+    end
     check:SetScript("OnClick", function(self)
       set(not self.lit)
       page.Refresh()
@@ -417,8 +572,7 @@ local function BuildConfig(parent)
     end)
   end
 
-  Section("Automáticos")
-  for _, trigger in ipairs(ns.TRIGGERS) do
+  local function TriggerRow(trigger)
     local key = trigger.key
     local function Entry()
       local triggers = ns.db.triggers
@@ -438,8 +592,17 @@ local function BuildConfig(parent)
         end)
       end
     end)
-    Check(465, "Para o grupo", function() return Entry().group end, function(on) Entry().group = on end)
+    if not trigger.fight then
+      Check(566, trigger.healer and "Grupo, se healer" or "Para o grupo", function() return Entry().group end,
+        function(on) Entry().group = on end, nil, trigger.healer
+        and "O grupo ouve só em masmorra e se a sua função no grupo for de healer. Em raid e nos outros casos, toca só para você.")
+    end
     y = y + 35
+  end
+
+  Section("Automáticos")
+  for _, trigger in ipairs(ns.TRIGGERS) do
+    if not trigger.fight then TriggerRow(trigger) end
   end
   Label("Mana baixa é")
   Dropdown(function() return ns.db.manaPercent .. "% ou menos" end, function(root)
@@ -448,21 +611,35 @@ local function BuildConfig(parent)
     end
   end)
   y = y + 35
-  Label("Vida baixa é")
-  Dropdown(function() return (ns.HealthLimit() or 35) .. "% ou menos" end, function(root)
-    local function Limit(text, percent)
-      Radio(root, text, function() return ns.HealthLimit() == percent end, function()
-        ns.SetHealthLimit(percent)
-        StaticPopup_Show("OLEGVERSO_RELOAD")
-      end)
-    end
-    Limit("35% (aviso vermelho do jogo)", nil)
-    for percent = 10, 90, 10 do Limit(percent .. "%", percent) end
-  end)
+  Section("Fim da luta")
+  for _, trigger in ipairs(ns.TRIGGERS) do
+    if trigger.fight then TriggerRow(trigger) end
+  end
+  local function Option(x, key, text, width)
+    Check(x, text, function() return ns.db[key] end, function(on) ns.db[key] = on end, width)
+  end
+  Option(9, "fightBoss", "Tocar em chefes", 190)
+  Option(300, "fightAll", "Tocar em todos os combates", 260)
+  y = y + 35
+  Option(9, "fightShare", "Nos chefes, tocar também para o grupo ou a raid", 420)
+  y = y + 40
+  Text(section, "GameFontHighlightSmall", 9, y, 670, 34):SetText("O som só toca se o top for você. Só vale em grupo, e lutas comuns de menos de 10 segundos não contam. "
+    .. "Os números vêm do medidor de dano do próprio jogo, que precisa estar ligado nas opções dele.")
 
+  y = y + 34
   Section("Geral")
-  Check(20, "Ouvir o grupo", function() return ns.db.listen end, function(on) ns.db.listen = on end)
-  Check(250, "Ouvir a guilda", function() return ns.db.listenGuild end, function(on) ns.db.listenGuild = on end)
+  Check(9, "Ouvir o grupo", function() return ns.db.listen end, function(on) ns.db.listen = on end)
+  Check(300, "Ouvir a guilda", function() return ns.db.listenGuild end, function(on) ns.db.listenGuild = on end)
+  y = y + 35
+  Check(9, "Mini janela ao receber um áudio", function() return ns.db.toast end, function(on) ns.db.toast = on end, 230,
+    "Mostra quem mandou, quanto falta e um botão para parar o som só para você.")
+  local move = Button(section, SMALL, 300, y - 1, 150, 30)
+  move.text = Text(move, "GameFontHighlight", 0, 0, 150, 30, "CENTER")
+  move.text:SetText("Mudar a posição")
+  move:SetScript("OnClick", function()
+    ShowToast(true)
+    Say("Arraste a mini janela para o lugar que quiser. O Parar dela, ou fechar esta janela, termina.")
+  end)
   y = y + 35
   Label("Pessoas silenciadas")
   Dropdown(function()
@@ -507,85 +684,123 @@ local function BuildConfig(parent)
     end
   end)
   y = y + 35
-  Text(section, "GameFontHighlightSmall", 20, y, 560, 28):SetText("Para dar uma tecla a um favorito, clique nele com o botão direito.")
-  page.Show(1)
+  Text(section, "GameFontHighlightSmall", 9, y, 670, 28):SetText("Para dar uma tecla a um favorito, clique nele com o botão direito.")
+  section:SetSize(745, y + 34)
+  bar:SetHidden(y + 34 - HEIGHT)
+  function page.Top() bar:SetValue(0) end
   return page
 end
 
+-- Janela separada: quem do grupo e da guilda está com o addon ligado agora.
+local ONLINE_ROWS, ONLINE_AGAIN = 10, 30 -- pessoas por vez; segundos entre uma pergunta e outra
+local people
+local function BuildOnline()
+  local art = ns.ONLINE
+  people = CreateFrame("Frame", "OlegversoOnline", UIParent)
+  people:Hide()
+  people:SetSize(art.w, art.h)
+  people:SetPoint("TOPLEFT", window, "TOPRIGHT", 4, 0) -- acompanha a principal até ser arrastada
+  people:SetFrameStrata("HIGH")
+  people:SetToplevel(true)
+  people:SetMovable(true)
+  people:EnableMouse(true)
+  people:SetClampedToScreen(true)
+  people:RegisterForDrag("LeftButton")
+  people:SetScript("OnDragStart", people.StartMoving)
+  people:SetScript("OnDragStop", people.StopMovingOrSizing)
+  tinsert(UISpecialFrames, "OlegversoOnline")
+  local back = people:CreateTexture(nil, "BACKGROUND")
+  back:SetTexture(ART .. "Online.tga")
+  back:SetTexCoord(0, art.right, 0, art.bottom)
+  back:SetAllPoints()
+  local title = Text(people, "GameFontNormalLarge", 26, 18, 190, 30)
+  title:SetText("Quem está online")
+  title:SetTextColor(unpack(GOLD))
+  local close = Button(people, CLOSE, 221, 18, 30, 30)
+  close:SetScript("OnClick", function() people:Hide() end)
+  Tip(close, function() GameTooltip:SetText("Fechar") end)
+
+  local tray = CreateFrame("Frame", nil, people)
+  Place(tray, 32, 66, 210, 216)
+  local rows, bar, problem, searching = {}, nil, nil, nil
+  local count = Text(people, "GameFontHighlightSmall", 26, 300, 218, 16)
+  local function Draw()
+    local list = ns.Online()
+    bar:SetHidden(#list - ONLINE_ROWS)
+    for index, row in ipairs(rows) do
+      local person = list[index + bar:Offset()]
+      row.text:SetText(person and person.name or "")
+      row.note:SetText(person and person.version or "")
+    end
+    count:SetText(problem or searching and "Procurando..." or #list == 1 and "Ninguém mais com o addon ligado."
+      or #list .. " pessoas com o addon ligado")
+  end
+  for index = 1, ONLINE_ROWS do
+    local y = (index - 1) * 21.6
+    local row = { text = Text(tray, "GameFontHighlight", 0, y, 142, 21), note = Text(tray, "GameFontHighlightSmall", 146, y, 44, 21, "RIGHT") }
+    row.text:SetWordWrap(false)
+    row.note:SetTextColor(unpack(DIM))
+    rows[index] = row
+  end
+  bar = Scroll(tray, 201, 216, 3, Draw)
+
+  function ns.OnOnline(done)
+    if done then searching = nil end
+    if people:IsShown() then Draw() end
+  end
+  local elapsed
+  local function Ask()
+    elapsed = 0
+    problem = ns.AskOnline()
+    Draw()
+  end
+  people:SetScript("OnShow", function()
+    people:SetScale(window:GetScale())
+    window.online:SetLit(true)
+    searching = true
+    Ask()
+  end)
+  people:SetScript("OnHide", function() window.online:SetLit(false) end)
+  people:SetScript("OnUpdate", function(_, delta)
+    elapsed = elapsed + delta
+    if elapsed >= ONLINE_AGAIN then Ask() end
+  end)
+end
+
 local function BuildTop()
-  local title = Text(window, "GameFontNormalHuge", 104, 30, 202, 42, "CENTER")
+  local title = Text(window, "GameFontNormalHuge", 111, 34, 200, 42, "CENTER")
   title:SetText("Olegverso")
-  title:SetTextColor(1, 0.82, 0.35)
+  title:SetTextColor(unpack(GOLD))
 
-  local search = CreateFrame("EditBox", "OlegversoSearch", window)
-  Place(search, 341, 37, 128, 28)
-  search:SetFontObject("GameFontHighlight")
-  search:SetAutoFocus(false)
-  search:SetMaxLetters(40)
-  local hint = Text(search, "GameFontHighlight", 0, 0, 128, 28)
-  hint:SetText("Buscar áudio")
-  hint:SetTextColor(unpack(DIM))
-  search:SetScript("OnTextChanged", function(self)
-    hint:SetShown(self:GetText() == "")
-    if self:GetText() ~= "" and config:IsShown() then window.ShowConfig(false) end
-    sounds.Search()
-  end)
-  search:SetScript("OnEnterPressed", search.ClearFocus)
-  search:SetScript("OnEscapePressed", function(self)
-    self:SetText("")
-    self:ClearFocus()
-  end)
-  window.search = search
+  local close = Button(window, CLOSE, 780, 40, 30, 30)
+  close:SetScript("OnClick", function() window:Hide() end)
+  Tip(close, function() GameTooltip:SetText("Fechar") end)
 
-  local targets = {}
-  local function ShowTarget()
-    for value, button in pairs(targets) do button:SetLit(ns.db.target == value) end
+  local function Tab(x, label, on)
+    local tab = Button(window, TAB, x, 38, 150, 34)
+    tab.text = Text(tab, "GameFontNormal", 0, 0, 150, 34, "CENTER")
+    tab.text:SetText(label)
+    tab:SetScript("OnClick", function() window.ShowConfig(on) end)
+    return tab
   end
-  for index, option in ipairs(TARGETS) do
-    local button = Button(window, "button", "buttonOn", 511.5 + (index - 1) * 74, 36.5, 73, 29.5)
-    button.text = Text(button, "GameFontHighlight", 4, 0, 65, 29, "CENTER")
-    button.text:SetText(option[2])
-    button:SetScript("OnClick", function()
-      ns.db.target = option[1]
-      ShowTarget()
-    end)
-    Tip(button, function()
-      GameTooltip:SetText(option[2])
-      GameTooltip:AddLine("Quem ouve quando você clica em um áudio", 1, 1, 1)
-    end)
-    targets[option[1]] = button
-  end
-  ShowTarget()
+  local soundsTab, configTab = Tab(464, "Sons", false), Tab(620, "Configurações", true)
 
-  local stop = Button(window, "buttonRed", nil, 668.5, 36.5, 70, 29.5)
-  stop.text = Text(stop, "GameFontHighlight", 4, 0, 62, 29, "CENTER")
-  stop.text:SetText("Parar")
-  stop:SetScript("OnClick", Olegverso.StopAll)
-  Tip(stop, function()
-    GameTooltip:SetText("Parar")
-    GameTooltip:AddLine("Para o som aqui. Se foi você que mandou, para também para quem recebeu.", 1, 1, 1, true)
+  local online = Button(window, SMALL, 354, 39, 100, 32)
+  online.text = Text(online, "GameFontHighlight", 0, 0, 100, 32, "CENTER")
+  online.text:SetText("Online")
+  online:SetScript("OnClick", function()
+    if not people then BuildOnline() end
+    people:SetShown(not people:IsShown())
   end)
-
-  -- A engrenagem e o X já estão pintados na janela: aqui entra só o brilho redondo.
-  local function Round(x, tip, r, g, b)
-    local button = Button(window, "disc", nil, x, 36.5, 29, 29)
-    button.off:SetAlpha(0)
-    button.on:SetBlendMode("ADD")
-    button.on:SetVertexColor(r, g, b)
-    button.on:SetAlpha(0.5)
-    button.glow:SetVertexColor(r, g, b)
-    Tip(button, function() GameTooltip:SetText(tip()) end)
-    return button
-  end
-  local gear = Round(746.9, function() return config:IsShown() and "Voltar aos áudios" or "Configurar" end, 1, 0.75, 0.3)
-  gear:SetScript("OnClick", function() window.ShowConfig(not config:IsShown()) end)
-  Round(782.9, function() return "Fechar" end, 1, 0.15, 0.08):SetScript("OnClick", function() window:Hide() end)
+  Tip(online, function() GameTooltip:SetText("Quem do grupo e da guilda está com o Olegverso ligado") end)
+  window.online = online
 
   function window.ShowConfig(on)
     config:SetShown(on)
     sounds:SetShown(not on)
-    gear:SetLit(on)
-    if on then config.Refresh() else sounds.Refresh() end
+    soundsTab:SetLit(not on)
+    configTab:SetLit(on)
+    if on then config.Refresh(); config.Top() else sounds.Refresh() end
   end
 end
 
@@ -593,11 +808,13 @@ local function BuildKeys()
   local keys = {}
   window.keys = keys
   for slot = 1, ns.SLOTS do
-    local key = Button(window, "key", "keyOn", 41 + (slot - 1) * 75.6, 434, 73, 49)
+    local key = Button(window, SLOT, 22 + (slot - 1) * 79.7, 461, 74.7, 51)
     key:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    key.binding = Text(key, "GameFontHighlightSmall", 11, 6.5, 51, 11, "CENTER")
+    key.binding = Text(key, "GameFontHighlightSmall", 11, 7, 52.7, 11, "CENTER")
     key.binding:SetWordWrap(false)
-    key.text = Text(key, "GameFontHighlightSmall", 7, 19, 59, 24, "CENTER")
+    key.text = Text(key, "GameFontHighlightSmall", 7, 20, 60.7, 25, "CENTER")
+    key.text:SetMaxLines(2)
+    key:SetLit(false)
     key:SetScript("OnClick", function(self, mouse)
       local sound = ns.sounds[ns.db.slots[slot]]
       if sound then
@@ -628,22 +845,110 @@ local function BuildKeys()
       key.text:SetText(ref and (ns.sounds[ref] and ns.sounds[ref].title or "?") or "")
     end
   end
+end
 
-  -- Acende tudo que está tocando.
+-- A barra do som, como a de lançar magia: enche até o áudio acabar.
+local function BuildPlaying()
+  local bar = CreateFrame("StatusBar", nil, window)
+  Place(bar, 28, 520, 666, 22)
+  bar:SetStatusBarTexture(ART .. "Fill.tga")
+  bar:SetMinMaxValues(0, 1)
+  bar:SetValue(0)
+  local name = Text(bar, "GameFontHighlight", 8, 0, 580, 22)
+  name:SetWordWrap(false)
+  local left = Text(bar, "GameFontHighlight", 598, 0, 60, 22, "RIGHT")
+  window.playing = name
+
+  local stop = Button(window, RED, 706, 515, 108, 32)
+  stop.text = Text(stop, "GameFontNormal", 0, 0, 108, 32, "CENTER")
+  stop.text:SetText("Parar")
+  stop.text:SetTextColor(unpack(GOLD))
+  stop:SetScript("OnClick", Olegverso.StopAll)
+  Tip(stop, function()
+    GameTooltip:SetText("Parar")
+    GameTooltip:AddLine("Para o som aqui. Se foi você que mandou, para também para quem recebeu.", 1, 1, 1, true)
+  end)
+
+  local function Current()
+    local current = ns.current
+    return current and current.ends > GetTime() and current or nil
+  end
+  function window.Progress()
+    local current = Current()
+    bar:SetValue(current and 1 - (current.ends - GetTime()) / ns.sounds[current.ref].seconds or 0)
+  end
+
+  -- Acende o que está tocando e escreve o nome na barra.
   function window.Light()
-    local now = GetTime()
-    local function Lit(ref) return (ns.playing[ref] or 0) > now end
+    local current = Current()
+    local function Lit(ref) return current ~= nil and current.ref == ref end
     sounds.Light(Lit)
-    for slot, key in ipairs(keys) do
-      local lit = Lit(ns.db.slots[slot] or "")
+    for slot, key in ipairs(window.keys) do
+      local lit = Lit(ns.db.slots[slot])
       if lit ~= key.lit then key:SetLit(lit) end
     end
+    name:SetText(current and SoundLabel(current.ref)
+      .. (current.from and ", enviado por " .. Ambiguate(current.from, "short") or "") or "Clique em um áudio para tocar")
+    name:SetTextColor(unpack(current and CREAM or DIM))
+    left:SetText(current and math.ceil(current.ends - GetTime()) .. " s" or "")
   end
 end
 
+-- Muda o tamanho da janela inteira, sem deformar a arte. Nunca passa da altura da tela.
+local function Resize(scale)
+  local limit = math.min(MAX_SCALE, UIParent:GetHeight() / ns.WINDOW.h)
+  window:SetScale(math.max(math.min(scale, limit), MIN_SCALE))
+end
+
+local function BuildGrip()
+  local grip = CreateFrame("Button", nil, window)
+  grip:SetPoint("BOTTOMRIGHT", -4, 4)
+  grip:SetSize(18, 18)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  Tip(grip, function()
+    GameTooltip:SetText("Mudar o tamanho")
+    GameTooltip:AddLine("Arraste para aumentar ou diminuir. Botão direito: tamanho normal.", 1, 1, 1, true)
+  end)
+  local left, top, startScale, startReach
+  local function Reach() -- distância do mouse até o canto de cima, à esquerda, que fica parado
+    local x, y = GetCursorPosition()
+    local ui = UIParent:GetEffectiveScale()
+    return x / ui - left + top - y / ui
+  end
+  local function Anchor()
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / window:GetScale(), top / window:GetScale())
+  end
+  local function Stop()
+    if not startScale then return end
+    startScale = nil
+    grip:SetScript("OnUpdate", nil)
+    ns.db.scale = window:GetScale()
+  end
+  grip:SetScript("OnMouseDown", function(_, mouse)
+    left, top = window:GetLeft() * window:GetScale(), window:GetTop() * window:GetScale()
+    if mouse == "RightButton" then
+      Stop()
+      Resize(1)
+      ns.db.scale = window:GetScale()
+      return Anchor()
+    end
+    startScale, startReach = window:GetScale(), Reach()
+    grip:SetScript("OnUpdate", function()
+      Resize(startScale * Reach() / startReach)
+      Anchor()
+    end)
+  end)
+  grip:SetScript("OnMouseUp", Stop)
+  grip:SetScript("OnHide", Stop)
+  window.grip = grip
+end
+
 local function Build()
-  local art = ns.WINDOW
   window = CreateFrame("Frame", "OlegversoFrame", UIParent)
+  local art = ns.WINDOW
   window:SetSize(art.w, art.h)
   window:SetPoint("CENTER")
   window:SetFrameStrata("HIGH")
@@ -656,25 +961,44 @@ local function Build()
   window:SetScript("OnDragStop", window.StopMovingOrSizing)
   tinsert(UISpecialFrames, "OlegversoFrame") -- Esc fecha
   window:Hide()
+
   local back = window:CreateTexture(nil, "BACKGROUND")
   back:SetTexture(ART .. "Window.tga")
   back:SetTexCoord(0, art.right, 0, art.bottom)
   back:SetAllPoints()
-
-  BuildTop()
-  sounds, config = BuildSounds(window), BuildConfig(window)
   BuildKeys()
+  BuildPlaying()
+  sounds, config = BuildSounds(), BuildConfig()
+  BuildTop()
+  BuildGrip()
 
-  local status = Text(window, "GameFontHighlightSmall", 38, 497, 760, 21)
+  local status = Text(window, "GameFontHighlightSmall", 26, 549, 780, 16)
   status:SetWordWrap(false)
+  local notice = Text(window, "GameFontNormalSmall", 566, 549, 240, 16, "RIGHT")
+  notice:SetWordWrap(false)
+  notice:SetTextColor(unpack(GOLD))
   function ns.OnStatus()
-    status:SetText(ns.status or "Clique em um áudio para tocar. Shift + clique toca só para você, e o botão direito abre as opções.")
+    local outdated = ns.Outdated()
+    for index, entry in ipairs(outdated) do outdated[index] = entry.name .. " " .. entry.newest end
+    notice:SetText("Versão nova: " .. table.concat(outdated, ", "))
+    notice:SetShown(#outdated > 0)
+    status:SetWidth(#outdated > 0 and 530 or 780)
+    status:SetText(ns.status or "Shift + clique toca só para você. O botão direito abre as opções.")
   end
   ns.OnStatus()
 
-  window:SetScript("OnShow", function() window.RefreshKeys() end) -- as teclas podem ter mudado
+  window:SetScript("OnShow", function() -- as teclas e a escala da interface podem ter mudado
+    window.RefreshKeys()
+    Resize(ns.db.scale)
+  end)
+  window:SetScript("OnHide", function() -- abre sempre no começo: a tela de sons, com todos
+    window.ShowConfig(false)
+    sounds.Reset()
+    if toast then toast.sample = nil end
+  end)
   local elapsed = 0
   window:SetScript("OnUpdate", function(_, delta)
+    window.Progress()
     elapsed = elapsed + delta
     if elapsed < 0.1 then return end
     elapsed = 0
@@ -690,6 +1014,7 @@ end
 
 SLASH_OLEGVERSO1 = "/olegverso"
 SLASH_OLEGVERSO2 = "/oleg"
+SLASH_OLEGVERSO3 = "/ov"
 SlashCmdList.OLEGVERSO = function(text)
-  if text == "teste" then ns.PrintVitals() else Olegverso_Toggle() end
+  if text == "teste" then ns.PrintVitals(); ns.PrintTop() else Olegverso_Toggle() end
 end

@@ -2,7 +2,9 @@
 -- O áudio não viaja pelo jogo: só vai o nome do som, e cada um toca o arquivo que tem.
 local ADDON_NAME, ns = ...
 
-local PREFIX = "Olegverso"
+local PREFIX = "Olegverso" -- versões e Online: todas as versões do addon se entendem aqui
+local SOUND_PREFIX = "Olegverso2" -- sons e Parar: até a 1.1.3 iam no outro, sem as regras do top e do healer, e são ignorados
+local WHO, HERE = "who", "here " -- "quem está com o addon ligado?" e a resposta, com a versão
 local STOP = "stop" -- aviso para parar; sem barra, nunca se confunde com um som
 local LATENCY = 0.5 -- folga (s) para a rede não derrubar quem respeitou o intervalo
 local ECHO = 10 -- por quanto tempo (s) um envio meu pode voltar do servidor
@@ -14,13 +16,15 @@ ns.TRIGGERS = {
   { key = "level", event = "PLAYER_LEVEL_UP", label = "Quando eu subir de nível" },
   { key = "combat", event = "PLAYER_REGEN_DISABLED", label = "Quando eu entrar em combate" },
   { key = "invite", event = "PARTY_INVITE_REQUEST", label = "Quando me convidarem para um grupo" },
-  { key = "mana", label = "Quando a mana ficar baixa" },
-  { key = "health", label = "Quando a vida ficar baixa" },
+  { key = "mana", label = "Quando a mana ficar baixa", healer = true },
+  { key = "health", label = "Quando a vida cair a 35%" },
+  { key = "topDamage", label = "Quando eu for o top de dano", fight = true },
+  { key = "topHeal", label = "Quando eu for o top de cura", fight = true },
 }
 
 ns.sounds = {} -- "pacote/som" -> som
 ns.list = {} -- os mesmos sons, na ordem dos pacotes
-ns.playing = {} -- som -> hora em que termina, para a janela acender o botão
+-- ns.current: o som que toca agora, para a janela: { ref, from (nil = eu), ends }
 ns.heard = {} -- quem já tocou algo nesta sessão, para poder silenciar
 
 local db
@@ -29,6 +33,8 @@ local sentUntil = {} -- "GROUP"/"GUILD" -> hora em que termina o último som que
 local nextSend = 0
 local lastFrom = {}
 local sentAt = {} -- som -> hora do meu último envio
+local names = { [ADDON_NAME] = ADDON_NAME } -- pasta do addon e dos pacotes -> nome na tela
+local replies = {} -- pasta e destino -> resposta de versão que ainda vai sair
 
 -- O jogo esconde alguns valores dos addons; comparar um deles dá erro.
 function ns.NotSecret(value)
@@ -43,12 +49,14 @@ local function Status(text)
 end
 
 -- Só aparece no chat de quem lê: nada é escrito no chat do grupo ou da guilda.
-local function Chat(text) print("|cffffd100Olegverso:|r " .. text) end
+local function Chat(text) print("|cffffd100Olegverso|r " .. text) end
+ns.Chat = Chat
 
 Olegverso = {}
 
 -- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos }, ... }
 function Olegverso.RegisterPack(packId, packName, path, sounds)
+  names[path:match("AddOns\\([^\\]+)")] = packName
   for _, row in ipairs(sounds) do
     local sound = {
       ref = packId .. "/" .. row[1], id = row[1], pack = packName,
@@ -61,8 +69,7 @@ end
 
 local function StopLocal()
   if handle then StopSound(handle) end
-  handle, playingFrom = nil, nil
-  wipe(ns.playing)
+  handle, playingFrom, ns.current = nil, nil, nil
 end
 
 -- Um som novo corta o anterior. from: quem mandou, se não fui eu.
@@ -73,11 +80,27 @@ function ns.PlayLocal(ref, from)
   if ok then
     StopLocal()
     handle, playingFrom = new, from
-    ns.playing[ref] = GetTime() + sound.seconds
+    ns.current = { ref = ref, from = from, ends = GetTime() + sound.seconds }
+    if from then ns.OnReceive() end
   else
     Status("O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume.")
   end
   return ok
+end
+
+-- Toca um depois do outro, só aqui ou também para target. Para no meio se alguém parar o som ou tocar outro.
+function ns.PlayQueue(refs, target, index)
+  index = index or 1
+  local ref = refs[index]
+  if not ref then return end
+  local before = handle
+  local send = target and nextSend <= GetTime()
+  if send then ns.Send(ref, target) else ns.PlayLocal(ref) end
+  if handle == before then return ns.PlayQueue(refs, target, index + 1) end -- este não tocou
+  local mine, seconds = handle, ns.sounds[ref].seconds
+  C_Timer.After(send and math.max(seconds, db.gap) or seconds, function()
+    if handle == mine then ns.PlayQueue(refs, target, index + 1) end
+  end)
 end
 
 local function Channel(target)
@@ -87,12 +110,23 @@ local function Channel(target)
   if IsInGroup() then return "PARTY" end
 end
 
+-- Só os sons (pacote/som) têm barra.
+local function PrefixOf(text)
+  return (text == STOP or text:find("/", 1, true)) and SOUND_PREFIX or PREFIX
+end
+
 -- Avisa os outros. Devolve se o aviso saiu.
 local function Notify(text, channel)
   if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return false end
   sentAt[text] = GetTime()
-  local result = C_ChatInfo.SendAddonMessage(PREFIX, text, channel)
+  local result = C_ChatInfo.SendAddonMessage(PrefixOf(text), text, channel)
   return result == true or result == 0 -- 0 = Enum.SendAddonMessageResult.Success
+end
+
+-- Para só aqui: quem recebeu não quer ouvir, mas os outros continuam ouvindo.
+function ns.StopHere()
+  StopLocal()
+  Status("Você parou o som, só para você.")
 end
 
 -- Para tudo aqui e, nos outros, só o que eu mandei e ainda estaria tocando.
@@ -108,11 +142,15 @@ function Olegverso.StopAll()
   wipe(sentUntil)
 end
 
--- Toca aqui e, se der, para os outros. target: "GROUP" ou "GUILD"; sem ele, o escolhido na janela.
+-- Toca aqui e, se der, para os outros. target: "GROUP", "GUILD" ou "SELF"; sem ele, o escolhido na janela.
 function ns.Send(ref, target)
   local sound = ns.sounds[ref]
   if not sound then return end
   target = target or db.target
+  if target == "SELF" then
+    if ns.PlayLocal(ref) then Status("Só você ouviu " .. sound.title .. ".") end
+    return
+  end
   local guild, channel = target == "GUILD", Channel(target)
   if not channel then
     if ns.PlayLocal(ref) then Status((guild and "Sem guilda" or "Sem grupo") .. ": só você ouviu " .. sound.title .. ".") end
@@ -153,11 +191,123 @@ local function FullName(name)
   return name:find("-", 1, true) and name or name .. "-" .. GetNormalizedRealmName()
 end
 
+-- Versões. O jogo não deixa o addon olhar a internet: a versão nova é descoberta por quem já a tem.
+local function Number(version)
+  local a, b, c = (version or ""):match("^(%d%d?%d?)%.(%d%d?%d?)%.(%d%d?%d?)$")
+  return a and a * 1e6 + b * 1e3 + c
+end
+
+local function Mine(folder) return C_AddOns.GetAddOnMetadata(folder, "Version") end
+
+-- O que está atrasado aqui: { { name, newest, mine }, ... }
+function ns.Outdated()
+  local list = {}
+  for folder, name in pairs(names) do
+    local mine, newest = Number(Mine(folder)), Number(db.newest[folder])
+    if mine and newest and newest > mine then
+      list[#list + 1] = { name = name, newest = db.newest[folder], mine = Mine(folder) }
+    end
+  end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  return list
+end
+
+local function ChatOutdated()
+  for _, entry in ipairs(ns.Outdated()) do
+    Chat("Versão nova de " .. entry.name .. ": " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge.")
+  end
+end
+
+local function SayVersion(folder, target)
+  local channel = Channel(target)
+  if channel and Number(Mine(folder)) then Notify("version " .. folder .. " " .. Mine(folder), channel) end
+end
+
+local function SayVersions(target)
+  SayVersion(ADDON_NAME, target)
+  for folder in pairs(names) do
+    if folder ~= ADDON_NAME then SayVersion(folder, target) end
+  end
+end
+
+-- shortcut: acredita no número que os outros dizem; se alguém forjar um, conferir de quantas pessoas ele veio.
+local function ReceiveVersion(folder, version, target)
+  local mine, theirs = names[folder] and Number(Mine(folder)), Number(version)
+  if not mine or not theirs then return end
+  local key = folder .. target
+  if theirs < mine then
+    if replies[key] then return end
+    local reply = {}
+    replies[key] = reply
+    -- Espera ao acaso: basta um responder, e os outros desistem ao ouvir.
+    C_Timer.After(1 + math.random() * 4, function()
+      if replies[key] ~= reply then return end
+      replies[key] = nil
+      SayVersion(folder, target)
+    end)
+    return
+  end
+  replies[key] = nil
+  if theirs > mine and theirs > (Number(db.newest[folder]) or 0) then
+    db.newest[folder] = version
+    ChatOutdated()
+    if ns.OnStatus then ns.OnStatus() end
+  end
+end
+
+-- Quem está com o addon ligado. Um pergunta e todos ouvem as respostas; quem acabou de responder não repete.
+local REPLY_GAP, REPLY_DELAY, REPLY_WAIT = 15, 3, 5 -- segundos
+local online, answered = {}, {} -- nome completo -> { version, at }; "GROUP"/"GUILD" -> hora da última resposta
+
+local function Answer(target)
+  if answered[target] and GetTime() - answered[target] < REPLY_GAP then return end
+  local delay = math.random() * REPLY_DELAY -- ao acaso, para a guilda não responder toda no mesmo instante
+  answered[target] = GetTime() + delay
+  C_Timer.After(delay, function()
+    local channel = Channel(target)
+    if channel then Notify(HERE .. Mine(ADDON_NAME), channel) end
+  end)
+end
+
+-- Pergunta de novo. Devolve por que não deu, se for o caso; quem não responder sai da lista.
+function ns.AskOnline()
+  local group, guild = Channel("GROUP"), Channel("GUILD")
+  local since = GetTime() - REPLY_GAP
+  -- "or": um canal bloqueado não apaga quem já apareceu.
+  if group and not Notify(WHO, group) or guild and not Notify(WHO, guild) then return "O jogo bloqueou a consulta agora." end
+  C_Timer.After(REPLY_WAIT, function()
+    for name, seen in pairs(online) do
+      if seen.at < since then online[name] = nil end
+    end
+    if ns.OnOnline then ns.OnOnline(true) end
+  end)
+  if not group and not guild then return "Você está sem grupo e sem guilda." end
+end
+
+-- { { name, version }, ... }: eu primeiro, os outros por nome.
+function ns.Online()
+  local list = {}
+  for name, seen in pairs(online) do list[#list + 1] = { name = Ambiguate(name, "short"), version = seen.version } end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  tinsert(list, 1, { name = "Você", version = Mine(ADDON_NAME) })
+  return list
+end
+
 -- Aviso de outro jogador: nada nele é confiável além de escolher um som que já temos.
 function ns.Receive(prefix, text, channel, sender)
   prefix, text, channel, sender = NotSecret(prefix), NotSecret(text), NotSecret(channel), NotSecret(sender)
   local guild = channel == "GUILD"
-  if prefix ~= PREFIX or not text or not sender or not (guild or GROUP_CHANNELS[channel or ""]) then return end
+  if not text or prefix ~= PrefixOf(text) or not sender or not (guild or GROUP_CHANNELS[channel or ""]) then return end
+  local folder, version = text:match("^version ([%w_]+) ([%d%.]+)$")
+  if folder then return ReceiveVersion(folder, version, guild and "GUILD" or "GROUP") end
+  local here = text:sub(1, #HERE) == HERE and text:sub(#HERE + 1)
+  if text == WHO or Number(here or nil) then
+    if IsEcho(text, sender) then return end
+    if not here then return Answer(guild and "GUILD" or "GROUP") end
+    online[FullName(sender)] = { version = here, at = GetTime() }
+    if ns.OnOnline then ns.OnOnline() end
+    return
+  end
   if text ~= STOP and not text:find("^[%w%-]+/[%w%-]+$") then return end
   if IsEcho(text, sender) then return end
   sender = FullName(sender)
@@ -184,11 +334,19 @@ function ns.Receive(prefix, text, channel, sender)
   end
 end
 
+-- Mana baixa só interessa ao grupo quando é a do healer, e em masmorra: em raid seria um aviso atrás do outro.
+-- Devolve o motivo de não avisar o grupo, se houver.
+function ns.HealerBlock()
+  local _, place = IsInInstance()
+  if place ~= "party" or IsInRaid() then return "fora de masmorra" end
+  if NotSecret(UnitGroupRolesAssigned("player")) ~= "HEALER" then return "sua função no grupo não é de healer" end
+end
+
 function ns.Fire(key)
   local trigger = db.triggers[key]
   if not trigger or not trigger.ref then return end
   -- Dentro do intervalo entre sons, o automático ainda toca para você.
-  if trigger.group and nextSend <= GetTime() then
+  if trigger.group and nextSend <= GetTime() and not (key == "mana" and ns.HealerBlock()) then
     ns.Send(trigger.ref, "GROUP") -- automático nunca toca para a guilda inteira
   else
     ns.PlayLocal(trigger.ref)
@@ -218,6 +376,8 @@ local eventTrigger = {}
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("CHAT_MSG_ADDON")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("GROUP_JOINED")
 for _, trigger in ipairs(ns.TRIGGERS) do
   if trigger.event then
     eventTrigger[trigger.event] = trigger.key
@@ -231,15 +391,24 @@ frame:SetScript("OnEvent", function(self, event, ...)
     self:UnregisterEvent("ADDON_LOADED")
     OlegversoDB = OlegversoDB or {}
     db = OlegversoDB
-    for key, default in pairs({ channel = "Master", gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", slots = {}, triggers = {}, muted = {} }) do
+    for key, default in pairs({ channel = "Master", gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+    C_ChatInfo.RegisterAddonMessagePrefix(SOUND_PREFIX)
   elseif not db then
     return
   elseif event == "CHAT_MSG_ADDON" then
     ns.Receive(...)
+  elseif event == "PLAYER_LOGIN" then
+    C_Timer.After(8, function() -- a guilda e o chat demoram um pouco a ficar prontos
+      ChatOutdated()
+      SayVersions("GROUP")
+      SayVersions("GUILD")
+    end)
+  elseif event == "GROUP_JOINED" then
+    C_Timer.After(3, function() SayVersions("GROUP") end)
   else
     ns.Fire(eventTrigger[event])
   end

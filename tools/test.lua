@@ -7,7 +7,8 @@ wipe = function(t) for k in pairs(t) do t[k] = nil end end
 tinsert = table.insert
 GetTime = function() return now end
 issecretvalue = function(v) return v == SECRET end
-PlaySoundFile = function(file) played[#played + 1] = file; return true, #played end
+local handles = 0
+PlaySoundFile = function(file) played[#played + 1] = file; handles = handles + 1; return true, handles end
 StopSound = function() stopped = stopped + 1 end
 LE_PARTY_CATEGORY_INSTANCE = 2
 IsInGroup = function(category) return category and channel == "INSTANCE_CHAT" or not category and channel ~= nil end
@@ -18,10 +19,11 @@ GetNormalizedRealmName = function() return "Reino" end
 UnitName = function() return "Eu" end
 UnitIsDeadOrGhost = function() return dead end
 Ambiguate = function(name) return name:match("^[^-]+") end
+local sentBy, registered = {}, {}
 C_ChatInfo = {
   InChatMessagingLockdown = function() return locked end,
-  RegisterAddonMessagePrefix = function() end,
-  SendAddonMessage = function(prefix, text, to) sent[#sent + 1] = to .. " " .. text; return result end,
+  RegisterAddonMessagePrefix = function(prefix) registered[prefix] = true end,
+  SendAddonMessage = function(prefix, text, to) sentBy[text] = prefix; sent[#sent + 1] = to .. " " .. text; return result end,
 }
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 }, PowerType = { Mana = 0 } }
 local mana, manaMax, hidden, combat, cvars = 1000, 1000, false, false, {}
@@ -39,6 +41,7 @@ C_CVar = {
   GetCVar = function(name) return cvars[name] end,
   GetCVarBool = function(name) return cvars[name] == "1" end,
   SetCVar = function(name, value) cvars[name] = value end,
+  GetCVarDefault = function(name) return ({ CAAEnabled = "0", CAAPulsePlayerHealthPercent = "0" })[name] or "100" end,
 }
 hooksecurefunc = function(object, name, fn)
   local original = object[name]
@@ -79,7 +82,7 @@ for name in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetFrameStrata S
   EnableKeyboard SetClampedToScreen RegisterForDrag SetJustifyH SetJustifyV SetWordWrap SetAutoFocus SetMaxLetters SetFontObject
   RegisterForClicks SetHitRectInsets RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
   StartMoving StopMovingOrSizing CreateTitle SetTexture SetTexCoord SetBlendMode SetAlpha SetVertexColor SetTextColor
-  SetShadowColor SetOrientation SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine]]):gmatch("%S+") do METHODS[name] = function() end end
+  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine]]):gmatch("%S+") do METHODS[name] = function() end end
 local menus, frames = {}, {}
 local function Widget(kind)
   local w = setmetatable({ kind = kind, shown = true, scripts = {}, items = {}, label = "" }, { __index = METHODS })
@@ -96,11 +99,13 @@ function METHODS:SetValue(value)
   if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
 end
 function METHODS:SetMinMaxValues(_, max) self.max = max; self:SetValue(self:GetValue()) end
-function METHODS:Show() self.shown = true end
+function METHODS:SetVerticalScroll(offset) self.scroll = offset end
+CreateColor = function(...) return { ... } end
+function METHODS:Show() if not self.shown then self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end end
 function METHODS:Hide() if self.shown then self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end end
-function METHODS:SetShown(on) self.shown = on and true or false end
+function METHODS:SetShown(on) if on then self:Show() else self:Hide() end end
 function METHODS:IsShown() return self.shown end
-function METHODS:SetScript(name, fn) self.scripts[name] = assert(fn) end
+function METHODS:SetScript(name, fn) assert(fn or name == "OnUpdate"); self.scripts[name] = fn end
 function METHODS:CreateTexture() return Widget("Texture") end
 function METHODS:CreateFontString() return Widget("FontString") end
 local function Item(self, text, a, b)
@@ -120,7 +125,44 @@ CreateFrame = function(kind, name)
   if name then _G[name] = w end
   return w
 end
+function METHODS:SetAlpha(alpha) self.alpha = alpha end
+function METHODS:GetAlpha() return self.alpha or 1 end
+function METHODS:GetCenter() return 300, 400 end
+function METHODS:SetScale(scale) self.scale = scale end
+function METHODS:GetScale() return self.scale or 1 end
+function METHODS:GetLeft() return 100 / self:GetScale() end
+function METHODS:GetTop() return 900 / self:GetScale() end
+local cursor = { 900, 200 }
+UIParent = { GetHeight = function() return 1000 end, GetEffectiveScale = function() return 1 end }
+GetCursorPosition = function() return cursor[1], cursor[2] end
 GameTooltip = Widget("GameTooltip"); wipe(frames)
+
+local timers = {}
+C_Timer = { After = function(seconds, fn) timers[#timers + 1] = { at = now + seconds, fn = fn } end }
+local function Tick(seconds) -- anda o relógio e roda, em ordem, o que venceu
+  local stop = now + seconds
+  while true do
+    local first
+    for i, timer in ipairs(timers) do if timer.at <= stop and (not first or timer.at < timers[first].at) then first = i end end
+    if not first then break end
+    local timer = table.remove(timers, first)
+    now = math.max(now, timer.at); timer.fn()
+  end
+  now = stop
+end
+local version = { Olegverso = "1.1.0", Olegverso_contrato = "1.0.0" }
+C_AddOns = { GetAddOnMetadata = function(folder) return version[folder] end }
+BreakUpLargeNumbers = tostring
+local meter, allyFighting = {}, false
+Enum.DamageMeterSessionType, Enum.DamageMeterType = { Current = 1 }, { DamageDone = 0, HealingDone = 2 }
+C_DamageMeter = { GetCombatSessionFromType = function(session, kind) assert(session == 1); return { combatSources = meter[kind] or {} } end }
+GetNumGroupMembers = function() return 2 end
+UnitIsVisible = function(unit) return unit == "party1" end
+UnitAffectingCombat = function() return allyFighting end
+
+local place, role = "none", "NONE"
+IsInInstance = function() return place ~= "none", place end
+UnitGroupRolesAssigned = function() return role end
 
 local ns = {}
 assert(loadfile("Core.lua"))("Olegverso", ns)
@@ -130,14 +172,19 @@ local before = #frames
 assert(loadfile("Vitals.lua"))("Olegverso", ns)
 local vitals = frames[before + 1]
 local function Vital(event, ...) vitals.scripts.OnEvent(vitals, event, "player", ...) end
+before = #frames
+assert(loadfile("Fight.lua"))("Olegverso", ns)
+local fight = frames[before + 1]
 assert(loadfile("Art.lua"))("Olegverso", ns)
 assert(loadfile("Window.lua"))("Olegverso", ns)
+assert(SLASH_OLEGVERSO1 == "/olegverso" and SLASH_OLEGVERSO2 == "/oleg" and SLASH_OLEGVERSO3 == "/ov")
 assert(loadfile("../Olegverso_contrato/Pack.lua"))()
 Event("CHAT_MSG_ADDON", "Olegverso", "contrato/babuino", "PARTY", "Ana-Reino") -- antes de carregar: ignora
 Event("ADDON_LOADED", "Outro")
 assert(not ns.db)
 Event("ADDON_LOADED", "Olegverso")
 local db = ns.db
+Event("PLAYER_LOGIN")
 Vital("PLAYER_LOGIN")
 
 local function Reset() wipe(played); wipe(sent); wipe(printed); now = now + 1000 end
@@ -176,7 +223,19 @@ assert(ns.status:find("Sem guilda")); inGuild = true
 db.triggers.level = { ref = A, group = true }; Reset(); Event("PLAYER_LEVEL_UP"); Is(sent, "PARTY "); db.target = "GROUP"
 
 -- Receber: outro jogador, eu mesmo, insistência, lixo, valor escondido, silenciado e som que falta.
-local function From(who, text, to) Event("CHAT_MSG_ADDON", "Olegverso", text, to or "PARTY", who) end
+-- Sons e Parar vêm no canal novo; versões e Online, no de sempre.
+local function From(who, text, to)
+  local sound = type(text) == "string" and (text == "stop" or text:find("/", 1, true))
+  Event("CHAT_MSG_ADDON", sound and "Olegverso2" or "Olegverso", text, to or "PARTY", who)
+end
+-- Da 1.0.0 à 1.1.3 o som vem no canal antigo: não toca, não aparece no chat nem na lista de pessoas. O Parar deles também não vale.
+Reset(); Event("CHAT_MSG_ADDON", "Olegverso", A, "PARTY", "Velho-Reino"); Is(played); Is(printed); assert(not ns.heard["Velho-Reino"])
+From("Ana-Reino", A); Event("CHAT_MSG_ADDON", "Olegverso", "stop", "PARTY", "Ana-Reino"); assert(ns.current)
+-- E eles não ouvem os meus, mas recebem o aviso de versão.
+Reset(); ns.Send(A); Olegverso.StopAll(); Event("GROUP_JOINED"); Tick(10); ns.AskOnline(); Tick(10)
+assert(sentBy[A] == "Olegverso2" and sentBy.stop == "Olegverso2" and sentBy.who == "Olegverso" and sentBy["version Olegverso 1.1.0"] == "Olegverso")
+Event("CHAT_MSG_ADDON", "Olegverso2", "version Olegverso 1.5.0", "PARTY", "Ana-Reino"); assert(#ns.Outdated() == 0)
+assert(registered.Olegverso and registered.Olegverso2)
 Reset(); From("Ana-Reino", A); From("Ana-Reino", A); From("Bia-Outro", B); Is(played, "babuino", "domek-opa")
 now = now + 2.6; From("Ana-Reino", A); assert(#played == 3)
 -- O servidor devolve o meu envio. No Forever o nome tem sobrenome, e o formato varia: ouço uma vez só.
@@ -230,27 +289,98 @@ mana = 199; now = now + 10; Vital("UNIT_POWER_UPDATE", "MANA"); assert(Percent()
 combat = false; now = now + 11; mana = 1000; Vital("UNIT_POWER_UPDATE", "MANA"); assert(Percent() == 100, Percent())
 manaMax = 0; assert(ns.ManaPercent() == nil); Vital("SPELL_UPDATE_USABLE"); manaMax = 1000; hidden = false
 
--- Vida: 35% pelo aviso vermelho; com o alerta do jogo configurado, só ele vale.
+-- Vida: 35%, pelo aviso vermelho do jogo.
 Reset(); db.triggers.health = { ref = A }
 local red = LowHealthFrame.scripts
 fullscreen = true; red.OnShow(); Is(played); fullscreen = nil
 red.OnShow(); Is(played, "babuino"); red.OnHide(); red.OnShow(); assert(#played == 1); red.OnHide()
-cvars = { CAAEnabled = "0", CAAVolume = "100", CAAPulsePlayerHealthPercent = "0", CAAPulsePlayerHealthVolume = "70" }
-assert(ns.HealthLimit() == nil); ns.SetHealthLimit(40); assert(ns.HealthLimit() == 40 and cvars.CAAVolume == "0")
-now = now + 20; red.OnShow(); assert(#played == 1)
-local function Pulse(kit) CombatAudioAlertManager:SetHealthPulseSoundKit(kit) end
-Pulse(359349); Pulse(359352); assert(#played == 2); Pulse(nil); now = now + 20; Pulse(359349); assert(#played == 3); Pulse(nil)
-ns.SetHealthLimit(20); ns.SetHealthLimit(nil) -- volta ao que o jogador tinha, não ao 40
-assert(cvars.CAAEnabled == "0" and cvars.CAAVolume == "100" and cvars.CAAPulsePlayerHealthPercent == "0" and cvars.CAAPulsePlayerHealthVolume == "70")
-cvars.CAAEnabled = "1"; ns.SetHealthLimit(30); assert(cvars.CAAVolume == "100"); ns.SetHealthLimit(nil) -- quem já usava a narração continua ouvindo
-Reset(); SlashCmdList.OLEGVERSO("teste"); Is(printed, "mana")
+-- A 1.0.0 e as 1.1.x ligavam o assistente de áudio do jogo: ao entrar, desfaz só o que foi o addon que ligou.
+local function Login(saved, enabled, volume, percent, pulse, ...)
+  db.savedCVars = saved
+  cvars = { CAAEnabled = enabled, CAAVolume = volume, CAAPulsePlayerHealthPercent = percent, CAAPulsePlayerHealthVolume = pulse }
+  Vital("PLAYER_LOGIN")
+  local got = table.concat({ cvars.CAAEnabled, cvars.CAAVolume, cvars.CAAPulsePlayerHealthPercent, cvars.CAAPulsePlayerHealthVolume }, " ")
+  assert(got == ..., got)
+end
+local before = { CAAEnabled = "0", CAAVolume = "80", CAAPulsePlayerHealthPercent = "0", CAAPulsePlayerHealthVolume = "70" }
+Login(before, "1", "0", "6", "0", "0 80 0 70"); Login(db.savedCVars, "1", "0", "6", "0", "0 80 0 70") -- e no outro personagem também
+Login(before, "0", "0", "6", "0", "0 80 0 70") -- desligou na mão: o volume mudo também volta
+Login({ CAAEnabled = "1", CAAPulsePlayerHealthPercent = "3", CAAPulsePlayerHealthVolume = "90" }, "1", "55", "6", "0", "1 55 3 90") -- já usava o assistente
+Login(nil, "1", "0", "6", "0", "0 100 0 100") -- apagou as configurações do addon
+Login(nil, "1", "100", "6", "50", "1 100 6 50"); Login(nil, "1", "100", "6", "0", "1 100 6 0"); Login(before, "1", "60", "0", "100", "1 60 0 100") -- escolha do jogador
+db.savedCVars, cvars = nil, {}
+Reset(); SlashCmdList.OLEGVERSO("teste"); Is(printed, "Mana", "Top")
+
+-- Mana baixa vai para o grupo só com o healer em masmorra; nos outros casos toca só aqui.
+db.triggers.mana = { ref = B, group = true }
+for _, case in ipairs({ { "party", "HEALER", "PARTY", true }, { "party", "HEALER", "INSTANCE_CHAT", true }, { "party", "HEALER", "RAID" },
+  { "raid", "HEALER", "RAID" }, { "none", "HEALER", "PARTY" }, { "party", "DAMAGER", "PARTY" }, { "party", SECRET, "PARTY" } }) do
+  Reset(); place, role, channel = case[1], case[2], case[3]; ns.Fire("mana"); assert(#sent == (case[4] and 1 or 0)); Is(played, "domek-opa")
+end
+place, role, channel = "none", "NONE", "PARTY"
+
+-- Versão: ao entrar, diz a minha; quem tem a mais nova responde uma vez, e quem está atrás é avisado e lembrado.
+Reset(); Tick(0); wipe(sent)
+Event("GROUP_JOINED"); Tick(10); Is(sent, "PARTY version Olegverso 1.1.0", "PARTY version Olegverso_contrato 1.0.0")
+Reset(); From("Ana-Reino", "version Olegverso 1.0.0", "GUILD"); From("Bia-Reino", "version Olegverso 1.0.9", "GUILD"); Is(sent)
+Tick(10); Is(sent, "GUILD version Olegverso 1.1.0"); Is(printed); Is(played)
+Reset(); From("Ana-Reino", "version Olegverso 1.0.0"); From("Bia-Reino", "version Olegverso 1.1.0"); Tick(10); Is(sent) -- outro já respondeu
+From("Ana-Reino", "version Olegverso 9"); From("Ana-Reino", "version Outro 9.0.0"); From("Ana-Reino", "version Olegverso 9999.0.0"); Is(printed); assert(#ns.Outdated() == 0)
+From("Ana-Reino", "version Olegverso 1.10.0"); From("Ana-Reino", "version Olegverso 1.10.0"); From("Ana-Reino", "version Olegverso 1.9.0"); Is(printed, "1.10.0")
+assert(not printed[1]:find("Olegverso:|r", 1, true) and #ns.Outdated() == 1)
+Reset(); Event("PLAYER_LOGIN"); Tick(10); Is(printed, "1.10.0"); Is(sent, "PARTY v", "PARTY v", "GUILD v", "GUILD v")
+version.Olegverso = "1.10.0"; Reset(); Event("PLAYER_LOGIN"); Tick(10); Is(printed); assert(#ns.Outdated() == 0) -- atualizou
+From("Ana-Reino", "version Olegverso_contrato 1.0.1"); Is(printed, "Contrato") -- fica atrasado para o teste da janela
+
+-- Fim da luta: toca só se o top sou eu, o de dano e depois o de cura, só em grupo, em luta de verdade e quando o jogo libera os números.
+local function Combat(on) combat = on; fight.scripts.OnEvent(fight, on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED") end
+local me = { ["Bia Sobrenome"] = true, Bia = true, Cris = true } -- quem o medidor diz que sou eu
+local function Source(name, amount) return { name = name, totalAmount = amount, amountPerSecond = 12.6, isLocalPlayer = me[name] or false } end
+local function Battle(seconds, damage) meter[0] = { Source("Ana", 5), Source("Bia Sobrenome", damage) }; Combat(true); Tick(seconds); Combat(false) end
+meter[2] = { Source("Cris", 70), Source("Ana", 0) }
+Reset(); Battle(30, 100); Tick(20); Is(played); Is(printed) -- nenhum som escolhido
+db.triggers.topDamage, db.triggers.topHeal = { ref = A }, { ref = B }
+Reset(); Battle(30, 101); Is(played); Tick(1); Is(played, "babuino"); Is(printed, "Bia Sobrenome", "Cris")
+Tick(20); Is(played, "babuino", "domek-opa"); Is(sent)
+Reset(); Battle(30, 102); Tick(1); Olegverso.StopAll(); Tick(20); Is(played, "babuino") -- parar também cancela o segundo
+Reset(); Battle(3, 103); Tick(20); Is(played) -- curta demais
+Reset(); Battle(30, 103); Tick(20); Is(played) -- o medidor ainda mostra a luta anterior
+Reset(); channel = nil; Battle(30, 104); Tick(20); channel = "PARTY"; Is(played)
+Reset(); allyFighting = true; Battle(30, 105); Tick(20); Is(played); Combat(true); Tick(2); Combat(false); Tick(5); allyFighting = false; Tick(1); Is(played, "babuino") -- a luta só acaba para todos
+Tick(20)
+Reset(); Battle(30, SECRET); Tick(5); Is(played); meter[0] = { Source("Ana", 9) }; Tick(1); Is(printed, "Ana", "Cris"); Tick(20)
+Reset(); meter[2] = {}; Battle(30, 106); Tick(20); Is(played, "babuino"); Is(printed, "Bia") -- ninguém curou
+-- Chefes: só eles, curtos também; e para o grupo, se marcado.
+local function Encounter(name) fight.scripts.OnEvent(fight, "ENCOUNTER_" .. name) end
+local function Boss(seconds, damage)
+  meter[0] = { Source("Bia", damage) }; Encounter("START"); Combat(true); Tick(seconds); Encounter("END"); Combat(false)
+end
+meter[2] = { Source("Cris", 70) }; db.fightAll = false
+Reset(); Battle(30, 200); Tick(20); Is(played); Is(printed)
+Reset(); Boss(5, 201); Tick(20); Is(played, "babuino", "domek-opa"); Is(sent)
+Reset(); Battle(30, 202); Tick(20); Is(played) -- a marca de chefe não passa para a luta seguinte
+db.fightShare = true
+Reset(); Boss(30, 203); Tick(30); Is(sent, "PARTY " .. A, "PARTY " .. B); Is(played, "babuino", "domek-opa")
+-- O top é outro: não toca nem manda nada, mesmo que ele não tenha o addon. O chat ainda diz quem foi.
+me = {}; meter[2] = { Source("Cris", 70) }; Reset(); Boss(30, 208); Tick(30); Is(sent); Is(played); Is(printed, "Bia", "Cris")
+-- Só o de cura é meu: espera acabar o som de quem foi o top de dano.
+me = { Cris = true }; meter[2] = { Source("Cris", 70) }; Reset(); Boss(30, 204); Tick(1.5); From("Ana-Reino", A)
+Tick(ns.sounds[A].seconds - 0.2); Is(played, "babuino"); Tick(30); Is(played, "babuino", "domek-opa"); Is(sent, "PARTY " .. B)
+me = { Bia = true, Cris = true, ["Bia Sobrenome"] = true }; meter[2] = { Source("Cris", 70) }
+db.fightAll = true; Reset(); Battle(30, 205); Tick(30); Is(sent); assert(#played == 2) -- luta comum nunca vai para o grupo
+db.fightBoss, db.fightAll = false, false; Reset(); Boss(30, 206); Tick(30); Is(played)
+db.fightBoss, db.fightAll, db.fightShare = true, true, false
+Encounter("START"); Encounter("END"); Reset(); db.fightAll = false; Battle(30, 207); Tick(20); Is(played); db.fightAll = true
+
+local api = C_DamageMeter; C_DamageMeter = nil; Reset(); Battle(30, 107); Tick(400); Is(played); assert(#timers == 0); C_DamageMeter = api
+db.triggers.topDamage, db.triggers.topHeal = nil, nil
 
 -- Parar para tudo uma vez só.
 Olegverso.StopAll(); assert(stopped > 0); stopped = 0; Olegverso.StopAll(); assert(stopped == 0)
 
 -- Um som por vez: o novo corta o anterior, meu ou dos outros.
-Reset(); ns.PlayLocal(A); stopped = 0; ns.PlayLocal(B); assert(stopped == 1 and ns.playing[B] and not ns.playing[A])
-From("Ana-Reino", A); assert(stopped == 2 and ns.playing[A] and not ns.playing[B])
+Reset(); ns.PlayLocal(A); stopped = 0; ns.PlayLocal(B); assert(stopped == 1 and ns.current.ref == B)
+From("Ana-Reino", A); assert(stopped == 2 and ns.current.ref == A and ns.current.from == "Ana-Reino")
 
 -- Parar avisa quem recebeu, no mesmo destino e só enquanto o som ainda tocaria.
 Olegverso.StopAll(); Reset(); Olegverso.StopAll(); Is(sent)
@@ -262,8 +392,8 @@ Reset(); ns.Send(A); locked = true; Olegverso.StopAll(); locked = false; Is(sent
 Reset(); ns.Send(A); channel = nil; Olegverso.StopAll(); channel = "PARTY"; Is(sent, A) -- saí do grupo
 
 -- O parar de alguém só corta o que ele mandou.
-Reset(); From("Ana-Reino", A); From("Bia-Reino", "stop"); assert(ns.playing[A]); From("Ana-Reino", "stop"); assert(not ns.playing[A] and ns.status:find("Ana parou"))
-Reset(); From("Ana-Reino", A); ns.PlayLocal(B); From("Ana-Reino", "stop"); assert(ns.playing[B]); Olegverso.StopAll()
+Reset(); From("Ana-Reino", A); From("Bia-Reino", "stop"); assert(ns.current.ref == A); From("Ana-Reino", "stop"); assert(not ns.current and ns.status:find("Ana parou"))
+Reset(); From("Ana-Reino", A); ns.PlayLocal(B); From("Ana-Reino", "stop"); assert(ns.current.ref == B); Olegverso.StopAll()
 Reset()
 
 -- Atalho vazio avisa; cheio toca.
@@ -273,6 +403,8 @@ assert(ns.Fold(" VOCÊ é, Ruim! ") == "voce-e-ruim" and ns.Fold("ÇÃÕÍÚ") =
 
 -- Janela: monta, escolhe pessoa, rola, busca sem acento, acende, enche os favoritos e abre todos os menus.
 SlashCmdList.OLEGVERSO(""); assert(OlegversoFrame:IsShown())
+local notice; for _, w in ipairs(frames) do if w.label == "Versão nova: Contrato 1.0.1" then notice = w end end
+assert(notice and notice.shown)
 local function Pads()
   local count, first = 0, nil
   for _, w in ipairs(frames) do if w.sound and w.shown then count = count + 1; first = first or w end end
@@ -287,26 +419,35 @@ local function Named(text, group) -- botão visível com esse texto
 end
 local bars = {}
 for _, w in ipairs(frames) do if w.kind == "Slider" then bars[#bars + 1] = w end end
-local total = #ns.list
-assert(Pads() == 10)
-local _, first = Pads(); local top = first.sound
-bars[2]:SetValue(1); assert(first.sound == ns.list[3]); bars[2]:SetValue(999)
-assert(bars[2]:GetValue() == math.ceil(total / 2) - 5 and Pads() == 10 - total % 2)
+assert(Named("Todos").note.label == tostring(#ns.list))
+local _, first = Pads(); local top = first.sound; assert(top == ns.list[1])
+local shown, step = {}, 0 -- rolando até o fim, passa por todos os áudios
+while true do
+  bars[2]:SetValue(step)
+  for _, w in ipairs(frames) do if w.sound and w.shown then shown[w.sound.ref] = true end end
+  if bars[2]:GetValue() < step then break end
+  step = step + 1
+end
+for _, sound in ipairs(ns.list) do assert(shown[sound.ref], sound.ref) end
 bars[2]:SetValue(0); assert(first.sound == top)
 local group = ns.list[1].group; Click(Named(group, true))
 for _, w in ipairs(frames) do if w.sound and w.shown then assert(w.sound.group == group) end end
+assert(Pads() == math.min(10, tonumber(Named(group, true).note.label)))
 assert(Named(group, true).lit and not Named("Todos", true).lit)
 
 local function Search(text) OlegversoSearch:SetText(text); OlegversoSearch.scripts.OnTextChanged(OlegversoSearch) end
 Search("CÉREBRO") -- procura em todos, mesmo com uma pessoa escolhida
 local count, pad = Pads(); assert(count == 1 and pad.sound.id == "tem-que-bater-no-cerebro")
 Olegverso.StopAll(); Reset(); Click(pad); Is(sent, "cerebro")
-OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(pad.lit) -- aceso enquanto toca
+OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(pad.lit) -- aceso enquanto toca, com o nome na barra
+assert(OlegversoFrame.playing.label:find(pad.sound.title, 1, true))
 now = now + pad.sound.seconds + 1; OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(not pad.lit)
 IsShiftKeyDown = function() return true end; Click(pad); assert(#sent == 1 and #played == 2)
 IsShiftKeyDown = function() return false end
 OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(pad.lit); Olegverso.StopAll()
-OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(not pad.lit) -- Parar apaga
+OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); assert(not pad.lit and OlegversoFrame.playing.label:find("^Clique")) -- Parar apaga
+Reset(); From("Ana-Reino", pad.sound.ref); OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1)
+assert(OlegversoFrame.playing.label:find("enviado por Ana")); Olegverso.StopAll(); OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1)
 Click(pad, "RightButton")
 local pick = menus.context.items
 pick["Tocar sozinho"].items["Quando eu morrer"].pick(); assert(db.triggers.dead.ref == pad.sound.ref)
@@ -334,14 +475,62 @@ Capture(2); combat = true; cap.scripts.OnEvent(cap); assert(not cap.shown); Capt
 Click(Slot(2), "RightButton"); menus.context.items["Tirar a tecla"].pick(); assert(not keymap.BUTTON4 and Slot(2).binding.label == "2")
 Search("nada disso"); assert(Pads() == 0); Search("")
 Click(Named("Guilda")); assert(db.target == "GUILD" and Named("Guilda").lit and not Named("Grupo").lit); Click(Named("Grupo"))
+Click(Named("Só eu")); Reset(); ns.Send(A); Is(sent); Is(played, "babuino"); ns.Send(A, "GROUP"); Is(sent, "PARTY "); Click(Named("Grupo"))
 for _, w in ipairs(frames) do if w.scripts.OnEnter and (w.sound or w.binding or w.kind ~= "Button") then w.scripts.OnEnter(w) end end
 
-OlegversoFrame.ShowConfig(true); Click(Named("Geral")); assert(Named("Geral").lit)
+OlegversoFrame.ShowConfig(true)
+local soundsTab, configTab = Named("Sons"), Named("Configurações"); assert(configTab.lit and not soundsTab.lit)
+local view; for _, w in ipairs(frames) do if w.kind == "ScrollFrame" then view = w end end
+bars[3]:SetValue(999); assert(view.scroll > 50 and view.scroll < 600, view.scroll)
+OlegversoFrame.ShowConfig(true); assert(view.scroll == 0) -- abre sempre no topo
 for _, menu in ipairs(menus) do menu.build(menu.button, Widget("Menu")) end
 local listen; for index, w in ipairs(frames) do if w.label == "Ouvir o grupo" then listen = frames[index - 4] end end
 assert(listen.lit); Click(listen); assert(not db.listen and not listen.lit); Click(listen); assert(db.listen)
-Search("babuino"); assert(Pads() >= 1); Search("") -- buscar volta para os áudios
-SlashCmdList.OLEGVERSO(""); assert(not OlegversoFrame:IsShown())
+Click(soundsTab); assert(soundsTab.lit and not configTab.lit)
+-- Redimensionar: segue o mouse, respeita os limites, guarda ao soltar, e o botão direito volta ao normal.
+local grip = OlegversoFrame.grip
+grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 1020, 20 }; grip.scripts.OnUpdate(grip)
+assert(math.abs(OlegversoFrame:GetScale() - 1.2) < 0.001 and db.scale == 1)
+grip.scripts.OnMouseUp(grip); assert(math.abs(db.scale - 1.2) < 0.001 and not grip.scripts.OnUpdate)
+grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 9000, -9000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == math.min(1.6, 1000 / 586))
+cursor = { 0, 2000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == 0.6); grip.scripts.OnHide(grip); assert(db.scale == 0.6)
+grip.scripts.OnMouseDown(grip, "RightButton"); assert(OlegversoFrame:GetScale() == 1 and db.scale == 1 and not grip.scripts.OnUpdate)
+-- Fechar volta ao começo: tela de sons, todos, sem busca.
+Click(Named(group, true)); Search("babuino"); Click(configTab); assert(configTab.lit)
+SlashCmdList.OLEGVERSO(""); assert(not OlegversoFrame:IsShown() and soundsTab.lit)
+assert(OlegversoSearch.label == "" and Named("Todos", true).lit and first.sound == top)
+
+-- Mini janela: aparece para quem recebe, para só aqui, some sozinha, guarda o lugar e pode ser desligada.
+local mini; for _, w in ipairs(frames) do if w.name and w.stop then mini = w end end
+local function Frame(seconds) now = now + seconds; mini.scripts.OnUpdate(mini, seconds) end
+Olegverso.StopAll(); mini.sample = nil; mini:Hide(); mini:SetAlpha(0)
+Reset(); ns.PlayLocal(A); assert(not mini.shown); Olegverso.StopAll() -- o meu não abre
+Reset(); ns.Send(B); ns.PlayLocal(A, "Ana-Reino"); assert(mini.shown)
+Frame(0.1); assert(mini:GetAlpha() > 0 and mini:GetAlpha() < 1 and mini.name.label == "Ana"); Frame(0.2); assert(mini:GetAlpha() == 1)
+wipe(sent); Click(mini.stop); assert(not ns.current); Is(sent) -- não manda parar para ninguém
+Frame(0.1); assert(mini.shown and mini:GetAlpha() < 1); Frame(0.2); assert(not mini.shown)
+Reset(); From("Ana-Reino", A); Frame(0.3); Frame(ns.sounds[A].seconds); Frame(0.3); assert(not mini.shown) -- acabou o som
+Reset(); From("Ana-Reino", A); mini.scripts.OnDragStart(mini); Frame(1000); assert(mini.shown)
+mini.scripts.OnDragStop(mini); assert(db.toastAt.x == 300 and db.toastAt.y == 400); Frame(1); assert(not mini.shown)
+Reset(); db.toast = false; From("Ana-Reino", A); assert(not mini.shown and ns.current); db.toast = true; Olegverso.StopAll()
+SlashCmdList.OLEGVERSO(""); Click(Named("Mudar a posição")); Frame(60); assert(mini.shown and mini:GetAlpha() == 1)
+Click(mini.stop); Frame(1); assert(not mini.shown); Click(Named("Mudar a posição")); SlashCmdList.OLEGVERSO(""); Frame(1); assert(not mini.shown)
+
+-- Online: pergunta aos dois canais, responde uma vez só, ignora o próprio eco e tira quem não responde mais.
+local function Written(text) for _, w in ipairs(frames) do if w.kind == "FontString" and w.label == text then return true end end end
+Reset(); Tick(20); wipe(sent); From("Ana-Reino", "who", "GUILD"); From("Bia-Reino", "who", "GUILD"); Tick(4); Is(sent, "GUILD here 1.10.0")
+From("Ana-Reino", "who"); Tick(4); Is(sent, "GUILD here", "PARTY here"); Tick(20); From("Ana-Reino", "who", "GUILD"); Tick(4); assert(#sent == 3)
+Reset(); Tick(0); From("Ana-Reino", "here x"); From("Ana-Reino", "here "); assert(#ns.Online() == 1); Is(played); Is(printed)
+SlashCmdList.OLEGVERSO(""); Click(Named("Online")); Is(sent, "PARTY who", "GUILD who"); assert(OlegversoOnline.shown and Written("Procurando..."))
+From("Eu Sobrenome", "who"); From("Eu Sobrenome", "who", "GUILD"); Tick(1); From("Bia-Reino", "here 1.1.1", "GUILD"); From("Bia-Reino", "here 1.1.1"); From("Ana-Reino", "here 1.1.2")
+Tick(4); assert(#sent == 2 and Written("3 pessoas com o addon ligado") and Written("1.1.2"))
+local list = ns.Online(); assert(#list == 3 and list[1].name == "Você" and list[2].name == "Ana" and list[3].version == "1.1.1")
+Tick(25); OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); assert(#sent == 4); From("Bia-Reino", "here 1.1.1"); Tick(5)
+assert(#ns.Online() == 2 and Written("2 pessoas com o addon ligado")) -- a Ana saiu
+Tick(25); locked = true; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); Tick(5); assert(#ns.Online() == 2 and Written("O jogo bloqueou a consulta agora.")); locked = false
+channel, inGuild = nil, false; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); Tick(5); assert(#ns.Online() == 1 and Written("Você está sem grupo e sem guilda.")); channel, inGuild = "PARTY", true
+for i = 1, 15 do From("P" .. i .. "-Reino", "here 1.1.1") end; assert(#ns.Online() == 16)
+Click(Named("Online")); assert(not OlegversoOnline.shown); SlashCmdList.OLEGVERSO(""); Tick(60)
 
 -- Bindings.xml cobre todos os atalhos, e cada um tem nome na tela do jogo.
 local xml = io.open("Bindings.xml"):read("*a")

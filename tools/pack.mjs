@@ -68,7 +68,7 @@ async function convert(sound) {
 	// -70 é o "não deu para medir" do ffmpeg (áudio curto demais ou mudo).
 	const gain = loudness > -70 ? Math.min(LOUDNESS - loudness, MAX_GAIN) : 0;
 	await run("ffmpeg", ["-v", "error", "-y", "-i", input, "-vn", "-map_metadata", "-1",
-		"-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.89:level=false`, "-ar", "44100", "-c:a", "libvorbis", "-q:a", "4", target]);
+		"-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.89:level=false`, "-ar", "44100", "-c:a", "libvorbis", "-q:a", "4", "-fflags", "+bitexact", target]);
 	sound.seconds = Number((await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", target])).stdout);
 	if (!(sound.seconds > 0)) throw new Error(`Áudio vazio: ${sound.file}`);
 }

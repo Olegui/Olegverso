@@ -1,15 +1,16 @@
 ## Interface: 16001
 ## Title: Olegverso
-## Notes: A soundboard for your group and guild. Needs a sound pack. Open with /olegverso.
-## Notes-ptBR: Uma mesa de som para o seu grupo e a sua guilda. Precisa de um pacote de áudios. Abra com /olegverso.
+## Notes: A soundboard for your group and guild. Needs a sound pack. Open with /ov.
+## Notes-ptBR: Uma mesa de som para o seu grupo e a sua guilda. Precisa de um pacote de áudios. Abra com /ov.
 ## Author: Oleg (assantech.com.br)
 ## Category: Assan
-## Version: 1.0.0
+## Version: 1.1.5
 ## SavedVariables: OlegversoDB
 ## AddonCompartmentFunc: Olegverso_Toggle
 ## IconTexture: Interface\AddOns\Olegverso\Art\Icon.tga
 
 Core.lua
 Vitals.lua
+Fight.lua
 Art.lua
 Window.lua

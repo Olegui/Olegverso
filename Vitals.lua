@@ -1,8 +1,7 @@
--- Mana e vida em x%. O jogo esconde os dois valores dos addons, então cada um tem o seu caminho:
+-- Mana em x% e vida baixa. O jogo esconde os dois valores dos addons, então cada um tem o seu caminho:
 -- mana: a leitura direta quando o jogo deixa; senão uma conta feita com o custo das magias,
 --   corrigida pelo que o jogo diz abertamente (se a mana paga ou não cada magia do grimório).
--- vida: o alerta sonoro de vida do próprio jogo, feito para addons trocarem o som, com o limite
---   que o jogador escolhe; sem ele, o aviso vermelho de vida baixa, fixo em 35%.
+-- vida: o aviso vermelho de vida baixa do jogo, fixo em 35%.
 local _, ns = ...
 
 local MANA = 0 -- Enum.PowerType.Mana
@@ -113,57 +112,35 @@ local function CheckMana()
   end
 end
 
--- Limite do alerta de vida do jogo, ou nil se ele está desligado (1 = 90% ... 9 = 10%).
-function ns.HealthLimit()
+-- Até a 1.1.1, escolher um limite de vida ligava o assistente de áudio de combate do jogo (CAA), que passava a
+-- narrar a luta. A marca do addon é o pulso de vida ligado e mudo. db.savedCVars fica: vale para cada personagem.
+local function UndoAudioAssist()
   local step = tonumber(C_CVar.GetCVar("CAAPulsePlayerHealthPercent"))
-  if not C_CVar.GetCVarBool("CAAEnabled") or not step or step < 1 or step > 9 then return end
-  return 100 - step * 10
-end
-
--- Ajusta o alerta do jogo; percent nil volta ao aviso de 35%. As opções que o jogador tinha
--- ficam guardadas e voltam. Mudar por addon só vale direito depois de recarregar a interface.
-function ns.SetHealthLimit(percent)
-  local db = ns.db
-  if percent then
-    local wasOn = C_CVar.GetCVarBool("CAAEnabled")
-    local set = { CAAEnabled = "1", CAAPulsePlayerHealthPercent = tostring((100 - percent) / 10), CAAPulsePlayerHealthVolume = "0" }
-    if not wasOn then set.CAAVolume = "0" end -- ligado só por nossa causa: a narração fica muda
-    db.savedCVars = db.savedCVars or {}
-    for name, value in pairs(set) do
-      if db.savedCVars[name] == nil then db.savedCVars[name] = C_CVar.GetCVar(name) end
-      C_CVar.SetCVar(name, value)
-    end
-  elseif db.savedCVars then
-    for name, value in pairs(db.savedCVars) do C_CVar.SetCVar(name, value) end
-    db.savedCVars = nil
-  else
-    C_CVar.SetCVar("CAAPulsePlayerHealthPercent", "0")
+  if not step or step < 1 or C_CVar.GetCVar("CAAPulsePlayerHealthVolume") ~= "0" then return end
+  local saved = ns.db.savedCVars
+  if not saved and C_CVar.GetCVar("CAAVolume") ~= "0" then return end
+  for _, name in ipairs({ "CAAEnabled", "CAAPulsePlayerHealthPercent", "CAAPulsePlayerHealthVolume", "CAAVolume" }) do
+    local value
+    if saved then value = saved[name] else value = C_CVar.GetCVarDefault(name) end
+    if value then C_CVar.SetCVar(name, value) end
   end
+  ns.Chat("O assistente de áudio de combate do jogo, que uma versão anterior mexia, voltou ao que era antes.")
 end
 
 local function HookHealth()
-  if CombatAudioAlertManager and CombatAudioAlertManager.SetHealthPulseSoundKit then
-    hooksecurefunc(CombatAudioAlertManager, "SetHealthPulseSoundKit", function(_, soundKit)
-      if ns.HealthLimit() then Cross("health", soundKit ~= nil) end
-    end)
-  end
-  if LowHealthFrame then
-    LowHealthFrame:HookScript("OnShow", function()
-      -- com uma janela de tela cheia, a borda vermelha só quer dizer "em combate"
-      if not ns.HealthLimit() and not GetUIPanel("fullscreen") then Cross("health", true) end
-    end)
-    LowHealthFrame:HookScript("OnHide", function()
-      if not ns.HealthLimit() then Cross("health", false) end
-    end)
-  end
+  if not LowHealthFrame then return end
+  LowHealthFrame:HookScript("OnShow", function()
+    -- com uma janela de tela cheia, a borda vermelha só quer dizer "em combate"
+    if not GetUIPanel("fullscreen") then Cross("health", true) end
+  end)
+  LowHealthFrame:HookScript("OnHide", function() Cross("health", false) end)
 end
 
 -- Para conferir no jogo o que o addon está enxergando.
 function ns.PrintVitals()
   local percent, exact = ns.ManaPercent()
-  print("|cffffd100Olegverso:|r mana " .. (percent and string.format("%d%% (%s)", percent, exact and "exata" or "estimada") or "não usada")
-    .. ", toca em " .. ns.db.manaPercent .. "%. Vida: toca em " .. (ns.HealthLimit() or 35) .. "%"
-    .. (ns.HealthLimit() and "." or ", pelo aviso vermelho do jogo."))
+  ns.Chat("Mana " .. (percent and string.format("%d%% (%s)", percent, exact and "exata" or "estimada") or "não usada")
+    .. ", toca em " .. ns.db.manaPercent .. "%, " .. (ns.HealerBlock() and "só para você (" .. ns.HealerBlock() .. ")" or "e o grupo pode ouvir") .. ". Vida: toca em 35%, pelo aviso vermelho do jogo.")
 end
 
 local frame = CreateFrame("Frame")
@@ -174,6 +151,7 @@ frame:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 frame:SetScript("OnEvent", function(_, event, _, arg2, spellId)
   if event == "PLAYER_LOGIN" then
+    UndoAudioAssist()
     HookHealth()
   elseif event == "SPELLS_CHANGED" then
     bookDirty = true

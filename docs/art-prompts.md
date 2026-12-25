@@ -2,7 +2,7 @@
 
 Ferramenta: Gemini Nano Banana. Proporção **3:2** (paisagem), maior resolução disponível.
 
-As duas imagens já foram geradas (`art-src/janela-original.jpg` e `art-src/pecas-original.jpg`). Os enfeites em volta foram retirados depois por `tools/clean_window.py`, que cria a `Janela.png`; `tools/make_skin.py` gera as texturas de `Art/`. Os botões de áudio e de pessoa usam a moldura das abas; o `make_skin.py` troca o miolo costurado por couro liso, para o texto ficar legível. As medidas do `clean_window.py` valem só para aquela imagem: uma janela nova pede medidas novas.
+As duas imagens já foram geradas (`art-src/janela-original.jpg` e `art-src/pecas-original.jpg`). Os enfeites em volta foram retirados depois por `tools/clean_window.py`, que cria a `Janela.png`; `tools/make_skin.py` remonta a janela com pedaços dela (moldura, madeira, placa, painel), na disposição atual, e gera as texturas de `Art/`. Os botões de áudio e de pessoa usam a moldura das abas; o `make_skin.py` troca o miolo costurado por couro liso, para o texto ficar legível. As medidas do `clean_window.py` valem só para aquela imagem: uma janela nova pede medidas novas.
 
 Para refazer a arte, são duas imagens, nesta ordem:
 
