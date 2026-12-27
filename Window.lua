@@ -6,14 +6,12 @@ local GOLD, CREAM, DIM, INK = { 1, 0.82, 0.35 }, { 1, 0.95, 0.85 }, { 0.82, 0.73
 -- off e on: peças de Art.lua, apagado e aceso. Aceso é sempre dourado: o que está escolhido ou tocando.
 local TAB, PAD, SLOT = { off = "tab", on = "tabOn" }, { off = "pad", on = "padOn" }, { off = "key", on = "keyOn" }
 local SMALL, RED, CLOSE = { off = "button", on = "buttonOn" }, { off = "buttonRed" }, { off = "close" }
+local MINUS, PLUS = { off = "minus" }, { off = "plus" }
 local CHECK = { off = "check", on = "checkOn" }
 
 local ALL = "Todos"
 local LEFT, TOP, WIDTH, HEIGHT = 34, 110, 768, 334 -- o painel do meio
 local PEOPLE_ROWS, PAD_COLUMNS, PAD_ROWS = 10, 2, 5
-local CHANNELS = {
-  { "Master", "Geral" }, { "SFX", "Efeitos" }, { "Music", "Música" }, { "Ambience", "Ambiente" }, { "Dialog", "Diálogo" },
-}
 local TARGETS = { { "SELF", "Só eu" }, { "GROUP", "Grupo" }, { "GUILD", "Guilda" } }
 local MIN_SCALE, MAX_SCALE = 0.6, 1.6
 local TOAST_FADE = 0.25 -- segundos para a mini janela aparecer ou sumir
@@ -673,17 +671,6 @@ local function BuildConfig()
     end
   end)
   y = y + 35
-  Label("Usar o volume do jogo para")
-  Dropdown(function()
-    for _, channel in ipairs(CHANNELS) do
-      if channel[1] == ns.db.channel then return channel[2] end
-    end
-  end, function(root)
-    for _, channel in ipairs(CHANNELS) do
-      Radio(root, channel[2], function() return ns.db.channel == channel[1] end, function() ns.db.channel = channel[1] end)
-    end
-  end)
-  y = y + 35
   Text(section, "GameFontHighlightSmall", 9, y, 670, 28):SetText("Para dar uma tecla a um favorito, clique nele com o botão direito.")
   section:SetSize(745, y + 34)
   bar:SetHidden(y + 34 - HEIGHT)
@@ -850,13 +837,13 @@ end
 -- A barra do som, como a de lançar magia: enche até o áudio acabar.
 local function BuildPlaying()
   local bar = CreateFrame("StatusBar", nil, window)
-  Place(bar, 28, 520, 666, 22)
+  Place(bar, 331, 520, 363, 22)
   bar:SetStatusBarTexture(ART .. "Fill.tga")
   bar:SetMinMaxValues(0, 1)
   bar:SetValue(0)
-  local name = Text(bar, "GameFontHighlight", 8, 0, 580, 22)
+  local name = Text(bar, "GameFontHighlight", 8, 0, 300, 22)
   name:SetWordWrap(false)
-  local left = Text(bar, "GameFontHighlight", 598, 0, 60, 22, "RIGHT")
+  local left = Text(bar, "GameFontHighlight", 311, 0, 44, 22, "RIGHT")
   window.playing = name
 
   local stop = Button(window, RED, 706, 515, 108, 32)
@@ -892,6 +879,57 @@ local function BuildPlaying()
     name:SetTextColor(unpack(current and CREAM or DIM))
     left:SetText(current and math.ceil(current.ends - GetTime()) .. " s" or "")
   end
+end
+
+-- Volume: arrasta a barra ou usa os botões. Cada passo é um dos volumes que o pacote tem.
+local function BuildVolume()
+  local WIDE, HIGH, KNOB = 132, 16, 24
+  Text(window, "GameFontHighlight", 26, 521, 54, 20):SetText("Volume")
+  local percent = Text(window, "GameFontHighlight", 282, 521, 40, 20)
+  local slider = CreateFrame("Slider", nil, window)
+  Place(slider, 113, 523, WIDE, HIGH)
+  slider:SetHitRectInsets(0, 0, -5, -5)
+  slider:SetOrientation("HORIZONTAL")
+  Piece(slider, "BACKGROUND", "rail", WIDE, HIGH)
+  Glow(slider, "rail", WIDE, HIGH, 0.45)
+  local fill = slider:CreateTexture(nil, "BORDER")
+  fill:SetTexture(ART .. "Fill.tga")
+  fill:SetTexCoord(0, 1, 0, 1)
+  local knob = Piece(slider, "OVERLAY", "disc", KNOB, KNOB)[1]
+  knob:ClearAllPoints()
+  slider:SetThumbTexture(knob)
+  slider:SetMinMaxValues(0, #ns.VOLUMES - 1)
+  slider:SetValueStep(1)
+  slider:SetObeyStepOnDrag(true)
+  local function Step() return math.floor(slider:GetValue() + 0.5) end
+  local function Draw()
+    percent:SetText(ns.Percent())
+    Place(fill, 6, 5, KNOB / 2 - 6 + (WIDE - KNOB) * Step() / (#ns.VOLUMES - 1), HIGH - 10) -- até o meio do botão
+  end
+  for index, volume in ipairs(ns.VOLUMES) do
+    if volume == ns.db.volume then slider:SetValue(index - 1) end
+  end
+  Draw()
+  slider:SetScript("OnValueChanged", function()
+    local volume = ns.VOLUMES[Step() + 1]
+    if volume == ns.db.volume then return end
+    ns.SetVolume(volume)
+    Draw()
+  end)
+  local function Explain(title)
+    return function()
+      GameTooltip:SetText(title)
+      GameTooltip:AddLine("Só dos áudios do Olegverso, e só para você.", 1, 1, 1, true)
+      GameTooltip:AddLine("Acima de 50%, compensa um volume geral do jogo baixo. Com o geral alto, quase não muda.", 1, 1, 1, true)
+    end
+  end
+  Tip(slider, Explain("Volume"))
+  slider.less, slider.more = Button(window, MINUS, 81, 517, 28, 28), Button(window, PLUS, 249, 517, 28, 28)
+  slider.less:SetScript("OnClick", function() slider:SetValue(Step() - 1) end)
+  slider.more:SetScript("OnClick", function() slider:SetValue(Step() + 1) end)
+  Tip(slider.less, Explain("Diminuir o volume"))
+  Tip(slider.more, Explain("Aumentar o volume"))
+  window.volume = slider
 end
 
 -- Muda o tamanho da janela inteira, sem deformar a arte. Nunca passa da altura da tela.
@@ -970,6 +1008,7 @@ local function Build()
   BuildPlaying()
   sounds, config = BuildSounds(), BuildConfig()
   BuildTop()
+  BuildVolume()
   BuildGrip()
 
   local status = Text(window, "GameFontHighlightSmall", 26, 549, 780, 16)
@@ -980,7 +1019,7 @@ local function Build()
   function ns.OnStatus()
     local outdated = ns.Outdated()
     for index, entry in ipairs(outdated) do outdated[index] = entry.name .. " " .. entry.newest end
-    notice:SetText("Versão nova: " .. table.concat(outdated, ", "))
+    notice:SetText("Atualize: " .. table.concat(outdated, ", "))
     notice:SetShown(#outdated > 0)
     status:SetWidth(#outdated > 0 and 530 or 780)
     status:SetText(ns.status or "Shift + clique toca só para você. O botão direito abre as opções.")

@@ -25,7 +25,7 @@ PIECES = {
 
 # Pontas que não esticam, à esquerda e à direita, em pixels da textura.
 CAPS = {
-    "pad": (33, 33), "padOn": (33, 33), "tab": (24, 24), "tabOn": (24, 24), "drop": (39, 91), "search": (36, 84),
+    "pad": (33, 33), "padOn": (33, 33), "tab": (24, 24), "tabOn": (24, 24), "drop": (39, 91), "search": (36, 84), "rail": (32, 32),
     "button": (24, 24), "buttonOn": (24, 24), "buttonRed": (24, 24),
 }
 
@@ -139,7 +139,7 @@ def window():
     put((632, 340, 2343, 1251), 21, 98, "cut", 12, (794, 358, 70))  # o painel do meio
     put((143, 144, 326, 327), 25, 22, "round")  # o megafone
     put((347, 170, 971, 298), 99, 32, "cut", 20)  # a placa do nome
-    put((154, 1467, 2340, 1533), 23, 516, "cut", 16, (676, 30, 24))  # a barra do som
+    put((154, 1467, 2340, 1533), 326, 516, "cut", 16, (373, 30, 24))  # a barra do som
 
     out = canvas.resize((round(canvas.width * 1020 / canvas.height), 1020), Image.LANCZOS)
     texture = Image.new("RGBA", (2048, 1024))
@@ -158,6 +158,24 @@ def online():
     texture.paste(out, (0, 0))
     save(texture, "Online.tga")
     return f"{{ w = {ONLINE[0]}, h = {ONLINE[1]}, right = {508 / 512:.5f}, bottom = {out.height / 1024:.5f} }}"
+
+
+def sign(disc, stone, plus):
+    """O disco do fechar com - ou + no lugar do X."""
+    big, w, h = 4, *disc.size
+    out, hole = disc.copy(), Image.new("L", (w * big, h * big))
+    ImageDraw.Draw(hole).ellipse([v * big for v in (11, 11, w - 11, h - 11)], 255)
+    face = stone.convert("RGB").crop((40, 16, stone.width - 40, stone.height - 18)).resize(disc.size, Image.LANCZOS)
+    out.paste(ImageEnhance.Brightness(face).enhance(0.8), (0, 0), hole.resize(disc.size, Image.LANCZOS))
+    mark = Image.new("RGBA", (w * big, h * big))
+    draw, long, thick = ImageDraw.Draw(mark), 13, 4
+    for grow, down, color in ((2, 1, (22, 17, 14, 255)), (0, 0, (214, 178, 122, 255))):  # contorno escuro, depois o bronze
+        bars = [(long, thick), (thick, long)] if plus else [(long, thick)]
+        for x, y in bars:
+            box = (w / 2 - x - grow, h / 2 - y - grow + down, w / 2 + x + grow, h / 2 + y + grow + down)
+            draw.rounded_rectangle([v * big for v in box], 2 * big, color)
+    out.alpha_composite(mark.resize(disc.size, Image.LANCZOS))
+    return out
 
 
 def smooth(piece, top, bottom):
@@ -200,6 +218,14 @@ def pieces():
         piece = art.crop(area)
         piece.putalpha(shape(piece.size, "round"))
         made[name] = piece.resize((round(piece.width * SHARP / UNIT), round(piece.height * SHARP / UNIT)), Image.LANCZOS)
+    # Volume: o trilho é a busca sem a lupa, e o - e o + são o disco do fechar com outro desenho.
+    half = made["search"].crop((0, 0, 100, made["search"].height))
+    rail = Image.new("RGBA", (200, half.height))
+    rail.paste(half, (0, 0))
+    rail.paste(ImageOps.mirror(half), (100, 0))
+    made["rail"] = rail
+    for name in ("minus", "plus"):
+        made[name] = sign(made["close"], made["button"], name == "plus")
     face = made["tabOn"].convert("RGB")
     face = face.crop((24, 14, face.width - 24, face.height - 14)).resize((512, 32), Image.LANCZOS)
     save(ImageEnhance.Brightness(face).enhance(0.55).convert("RGBA"), "Fill.tga")

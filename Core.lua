@@ -11,6 +11,11 @@ local ECHO = 10 -- por quanto tempo (s) um envio meu pode voltar do servidor
 local GROUP_CHANNELS = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 
 ns.SLOTS = 10
+-- Dez passos, que a tela mostra de 10% a 100%. Aqui o 100 é o áudio como está no pacote, no meio da barra.
+ns.VOLUMES = { 20, 40, 60, 80, 100, 150, 200, 300, 500, 1000 }
+-- O jogo não muda o volume de um som, mas o mesmo arquivo tocado várias vezes junto se soma. Abaixo de 100, o arquivo é o "_baixo" do pacote.
+local QUIET_COPIES = { [20] = 1, [40] = 3, [60] = 6, [80] = 10 }
+local COPIES = { [150] = 2, [200] = 4, [300] = 8, [500] = 16, [1000] = 46 }
 ns.TRIGGERS = {
   { key = "dead", event = "PLAYER_DEAD", label = "Quando eu morrer" },
   { key = "level", event = "PLAYER_LEVEL_UP", label = "Quando eu subir de nível" },
@@ -24,10 +29,11 @@ ns.TRIGGERS = {
 
 ns.sounds = {} -- "pacote/som" -> som
 ns.list = {} -- os mesmos sons, na ordem dos pacotes
--- ns.current: o som que toca agora, para a janela: { ref, from (nil = eu), ends }
+-- ns.current: o som que toca agora, para a janela: { ref, from (nil = eu), ends, file }
 ns.heard = {} -- quem já tocou algo nesta sessão, para poder silenciar
 
 local db
+local layers = {} -- as outras cópias do som que toca agora
 local handle, playingFrom -- o som que toca agora e quem mandou (nil = eu); é sempre um só
 local sentUntil = {} -- "GROUP"/"GUILD" -> hora em que termina o último som que mandei para lá
 local nextSend = 0
@@ -54,13 +60,13 @@ ns.Chat = Chat
 
 Olegverso = {}
 
--- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos }, ... }
-function Olegverso.RegisterPack(packId, packName, path, sounds)
+-- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos }, ... }; quiet: tem os arquivos "_baixo".
+function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
   names[path:match("AddOns\\([^\\]+)")] = packName
   for _, row in ipairs(sounds) do
     local sound = {
       ref = packId .. "/" .. row[1], id = row[1], pack = packName,
-      group = row[2], title = row[3], seconds = row[4], file = path .. row[1] .. ".ogg",
+      group = row[2], title = row[3], seconds = row[4], file = path .. row[1] .. ".ogg", quiet = quiet,
     }
     ns.sounds[sound.ref] = sound
     ns.list[#ns.list + 1] = sound
@@ -69,18 +75,66 @@ end
 
 local function StopLocal()
   if handle then StopSound(handle) end
+  for _, layer in ipairs(layers) do StopSound(layer) end
+  wipe(layers)
   handle, playingFrom, ns.current = nil, nil, nil
+end
+
+function ns.Percent()
+  for index, volume in ipairs(ns.VOLUMES) do
+    if volume == db.volume then return index * 10 .. "%" end
+  end
+end
+
+-- Um volume salvo que saiu da lista volta ao normal.
+function ns.FixVolume()
+  if not ns.Percent() then db.volume = 100 end
+end
+
+-- O arquivo e quantas cópias tocar. Acima de 100, só compensam um volume geral baixo: com ele alto, estourariam o som e o ouvido.
+local function Mix(sound)
+  if db.volume < 100 then
+    if not sound.quiet then return sound.file, 1 end
+    return (sound.file:gsub("%.ogg$", "_baixo.ogg")), QUIET_COPIES[db.volume]
+  end
+  local master = tonumber(C_CVar.GetCVar("Sound_MasterVolume")) or 1
+  return sound.file, math.min(COPIES[db.volume] or 1, math.floor(6 / math.max(master, 0.05) - 3.5))
+end
+
+-- O jogo não muda o volume de um som que já toca. Abaixar dá, parando cópias; aumentar ou trocar de arquivo fica para o próximo.
+function ns.SetVolume(volume)
+  db.volume = volume
+  for _, sound in ipairs(ns.list) do
+    if volume < 100 and not sound.quiet then return Status("Atualize o pacote " .. sound.pack .. " para o volume valer nele.") end
+  end
+  local current, later = ns.current, false
+  if current and current.ends > GetTime() then
+    local file, copies = Mix(ns.sounds[current.ref])
+    if file ~= current.file then
+      later = true
+      copies = volume < 100 and 1 or #layers + 1 -- do normal para o baixo: fica o mais perto que dá
+    end
+    while #layers + 1 > copies do StopSound(table.remove(layers)) end
+    later = later or #layers + 1 < copies
+  end
+  Status("Volume em " .. ns.Percent() .. "." .. (later and " Vale a partir do próximo áudio." or ""))
 end
 
 -- Um som novo corta o anterior. from: quem mandou, se não fui eu.
 function ns.PlayLocal(ref, from)
   local sound = ns.sounds[ref]
   if not sound then return false end
-  local ok, new = PlaySoundFile(sound.file, db.channel)
+  local file, copies = Mix(sound)
+  local ok, new = PlaySoundFile(file, "Master")
   if ok then
-    StopLocal()
-    handle, playingFrom = new, from
-    ns.current = { ref = ref, from = from, ends = GetTime() + sound.seconds }
+    StopLocal() -- antes das cópias, para as duas pilhas não disputarem os canais de som do jogo
+    local extra = {}
+    for _ = 2, copies do
+      local played, layer = PlaySoundFile(file, "Master")
+      if played then extra[#extra + 1] = layer end
+    end
+    handle, playingFrom, layers = new, from, extra
+    ns.current = { ref = ref, from = from, ends = GetTime() + sound.seconds, file = file }
     if from then ns.OnReceive() end
   else
     Status("O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume.")
@@ -165,7 +219,7 @@ function ns.Send(ref, target)
   if sent then
     nextSend = GetTime() + db.gap
     sentUntil[target] = GetTime() + sound.seconds
-    Chat("Você enviou: " .. sound.title)
+    Chat("Você enviou para " .. (guild and "a guilda" or "o grupo") .. ": " .. sound.title)
   end
   if ns.PlayLocal(ref) then
     Status(sent and "Você tocou " .. sound.title .. (guild and " para a guilda." or " para o grupo.")
@@ -391,10 +445,21 @@ frame:SetScript("OnEvent", function(self, event, ...)
     self:UnregisterEvent("ADDON_LOADED")
     OlegversoDB = OlegversoDB or {}
     db = OlegversoDB
-    for key, default in pairs({ channel = "Master", gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
+    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, minimap = { minimapPos = 195 }, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db
+    ns.FixVolume()
+    LibStub("LibDBIcon-1.0"):Register("Olegverso", LibStub("LibDataBroker-1.1"):NewDataObject("Olegverso", {
+      type = "launcher",
+      icon = "Interface\\AddOns\\Olegverso\\Art\\Icon.tga",
+      iconCoords = { 0.18, 0.82, 0.18, 0.82 }, -- só a corneta: o aro já é o do minimapa
+      OnClick = function() Olegverso_Toggle() end,
+      OnTooltipShow = function(tip)
+        tip:AddLine("Olegverso")
+        tip:AddLine("Clique para abrir ou fechar. Arraste para mudar de lugar.", 1, 1, 1)
+      end,
+    }), db.minimap)
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
     C_ChatInfo.RegisterAddonMessagePrefix(SOUND_PREFIX)
   elseif not db then

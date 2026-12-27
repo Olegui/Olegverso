@@ -18,6 +18,7 @@ The addon has no sounds of its own: it needs a **sound pack**, which is a separa
 - **One sound at a time:** a new sound cuts the previous one. Stop also ends, for those who received it, the sound you sent.
 - **Automatic sounds:** death, level up, combat, group invite, mana below a limit you choose, and health below 35%.
 - **When you receive a sound:** a small window shows who sent it, how long is left and a button to stop it only for you. Move it or turn it off in the settings.
+- **Volume:** turn the sounds up or down in the window, only for you, without touching the game's sound options.
 - **Online:** a separate window lists who in your group and guild has the addon running right now, and their version.
 - **Your choice:** mute people, or turn off the group or the guild.
 - **End of fight:** one sound for when you are the top damage and one for the top healing in your group, and the chat says who it was. Bosses only or every fight; on bosses it can also play for the group or raid.
@@ -27,7 +28,7 @@ No audio travels through the game: only the name of the sound does, and each pla
 
 ### Installation
 
-Download the latest version from **Releases** (or CurseForge), extract the `Olegverso` folder into `World of Warcraft\_forever_\Interface\AddOns\`, do the same with a sound pack, and restart the game. Open the window with `/ov`, `/oleg` or `/olegverso`.
+Download the latest version from **Releases** (or CurseForge), extract the `Olegverso` folder into `World of Warcraft\_forever_\Interface\AddOns\`, do the same with a sound pack, and restart the game. Open the window with the minimap button, `/ov`, `/oleg` or `/olegverso`.
 
 ---
 
@@ -45,6 +46,7 @@ O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é
 - **Um áudio por vez:** o novo corta o anterior. O Parar também interrompe, em quem recebeu, o áudio que você mandou.
 - **Sons automáticos:** morte, nível, combate, convite, e mana abaixo do limite que você escolher, ou vida abaixo de 35%.
 - **Ao receber um áudio:** uma mini janela mostra quem mandou, quanto falta e um botão para parar só para você. Mude o lugar dela ou desligue nas configurações.
+- **Volume:** aumente ou abaixe os áudios na própria janela, só para você, sem mexer nas opções de som do jogo.
 - **Online:** uma janela separada lista quem do grupo e da guilda está com o addon ligado agora, e a versão de cada um.
 - **Você decide:** silencie pessoas ou desligue o grupo ou a guilda.
 - **Fim da luta:** um som para quando você for o top de dano e outro para o top de cura do grupo, e o chat diz quem foi. Só em chefes ou em todos os combates; nos chefes, pode tocar também para o grupo ou a raid.
@@ -54,7 +56,7 @@ O áudio não viaja pelo jogo: só vai o nome do som, e cada um ouve o arquivo q
 
 ### Instalação
 
-Baixe a versão mais recente em **Releases** (ou no CurseForge), extraia a pasta `Olegverso` em `World of Warcraft\_forever_\Interface\AddOns\`, faça o mesmo com um pacote de áudios e reinicie o jogo. Abra a janela com `/ov`, `/oleg` ou `/olegverso`.
+Baixe a versão mais recente em **Releases** (ou no CurseForge), extraia a pasta `Olegverso` em `World of Warcraft\_forever_\Interface\AddOns\`, faça o mesmo com um pacote de áudios e reinicie o jogo. Abra a janela pelo botão no minimapa ou com `/ov`, `/oleg` ou `/olegverso`.
 
 ### Criar um pacote de áudios
 

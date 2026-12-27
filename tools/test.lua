@@ -8,7 +8,7 @@ tinsert = table.insert
 GetTime = function() return now end
 issecretvalue = function(v) return v == SECRET end
 local handles = 0
-PlaySoundFile = function(file) played[#played + 1] = file; handles = handles + 1; return true, handles end
+PlaySoundFile = function(file, channel) assert(channel == "Master", channel); played[#played + 1] = file; handles = handles + 1; return true, handles end
 StopSound = function() stopped = stopped + 1 end
 LE_PARTY_CATEGORY_INSTANCE = 2
 IsInGroup = function(category) return category and channel == "INSTANCE_CHAT" or not category and channel ~= nil end
@@ -182,8 +182,24 @@ assert(loadfile("../Olegverso_contrato/Pack.lua"))()
 Event("CHAT_MSG_ADDON", "Olegverso", "contrato/babuino", "PARTY", "Ana-Reino") -- antes de carregar: ignora
 Event("ADDON_LOADED", "Outro")
 assert(not ns.db)
+OlegversoDB = { channel = "SFX" } -- opção que existiu até a 1.1.5: não vale mais
+local minimap = {}
+LibStub = function(lib) return {
+  NewDataObject = function(_, name, object) assert(lib == "LibDataBroker-1.1" and name == "Olegverso"); return object end,
+  Register = function(_, name, object, saved) assert(lib == "LibDBIcon-1.0" and name == "Olegverso"); minimap.object, minimap.saved = object, saved end,
+} end
 Event("ADDON_LOADED", "Olegverso")
 local db = ns.db
+-- Botão do minimapa: abre e fecha a janela, guarda onde foi deixado e não nasce em cima do lugar padrão (225) dos outros addons.
+assert(minimap.saved == db.minimap and db.minimap.minimapPos ~= 225)
+do
+  local toggle, clicks = Olegverso_Toggle, 0
+  Olegverso_Toggle = function() clicks = clicks + 1 end
+  minimap.object.OnClick(); Olegverso_Toggle = toggle; assert(clicks == 1)
+end
+for line in io.lines("Olegverso.toc") do -- tudo o que o .toc carrega existe
+  local file = line:match("^[^#%s].*%.lua"); if file then assert(io.open((file:gsub("\\", "/"))), file):close() end
+end
 Event("PLAYER_LOGIN")
 Vital("PLAYER_LOGIN")
 
@@ -200,8 +216,43 @@ assert(#ns.list > 0)
 for _, sound in ipairs(ns.list) do
   local path = sound.file:gsub("^Interface\\AddOns\\", "../"):gsub("\\", "/")
   assert(io.open(path, "rb"), path):close()
+  assert(io.open((path:gsub("%.ogg$", "_baixo.ogg")), "rb"), path):close()
   assert(sound.ref:find("^[%w%-]+/[%w%-]+$") and #sound.ref <= 255, sound.ref)
 end
+
+-- Volume: abaixo do normal toca cópias do arquivo baixo, com qualquer volume geral; um pacote antigo, sem ele, toca normal.
+assert(db.volume == 100); ns.PlayLocal(A); Is(played, "babuino.ogg")
+for volume, copies in pairs({ [20] = 1, [40] = 3, [60] = 6, [80] = 10 }) do
+  Olegverso.StopAll(); Reset(); ns.SetVolume(volume); ns.PlayLocal(A); assert(#played == copies, volume)
+  for _, file in ipairs(played) do assert(file:find("babuino_baixo.ogg", 1, true)) end
+end
+Olegverso.StopAll(); Reset(); ns.SetVolume(80); ns.sounds[A].quiet = nil; ns.PlayLocal(A); Is(played, "babuino.ogg"); ns.sounds[A].quiet = true
+Olegverso.StopAll(); Reset(); stopped = 0; ns.PlayLocal(A); ns.SetVolume(40); assert(stopped == 7 and #played == 10 and ns.status == "Volume em 20%."); Olegverso.StopAll()
+ns.SetVolume(100)
+-- Mudar o volume nunca recomeça o áudio: abaixar para cópias na hora, e o resto fica para o próximo.
+cvars.Sound_MasterVolume = "0.1"; Reset(); stopped = 0; ns.SetVolume(200); Is(played); ns.PlayLocal(A, "Ana-Reino"); assert(#played == 4)
+local first, ends = ns.current, ns.current.ends
+ns.SetVolume(150); assert(stopped == 2 and ns.status == "Volume em 60%.")
+ns.SetVolume(300); assert(stopped == 2 and ns.status == "Volume em 80%. Vale a partir do próximo áudio.")
+ns.SetVolume(150); assert(stopped == 2 and ns.status == "Volume em 60%.")
+ns.SetVolume(40); assert(stopped == 3 and ns.status == "Volume em 20%. Vale a partir do próximo áudio.")
+ns.SetVolume(100); assert(stopped == 3 and ns.status == "Volume em 50%.")
+assert(#played == 4 and ns.current == first and first.ends == ends); Is(sent); Olegverso.StopAll(); assert(stopped == 4 and not ns.current)
+ns.SetVolume(40); assert(ns.status == "Volume em 20%.")
+-- Quanto mais alto o volume geral do jogo, menos cópias.
+for master, copies in pairs({ ["0"] = 46, ["0.10000000149012"] = 46, ["0.20000000298023"] = 26, ["0.5"] = 8, ["1"] = 2 }) do
+  cvars.Sound_MasterVolume = master; Olegverso.StopAll(); Reset(); ns.SetVolume(1000); ns.PlayLocal(A); assert(#played == copies, master .. ": " .. #played)
+end
+-- Trocar de áudio no máximo: as cópias do anterior saem antes das novas, para caber nos canais de som do jogo.
+cvars.Sound_MasterVolume = "0.1"; Olegverso.StopAll(); ns.PlayLocal(A); Reset(); stopped = 0
+local play, most = PlaySoundFile, 0
+function PlaySoundFile(...) local ok, id = play(...); most = math.max(most, 46 + #played - stopped); return ok, id end
+ns.PlayLocal(A); PlaySoundFile = play; assert(#played == 46 and stopped == 46 and most == 47, most)
+-- Um volume salvo que não existe mais volta ao normal.
+db.volume = 400; ns.FixVolume(); assert(db.volume == 100); db.volume = 1000; ns.FixVolume(); assert(db.volume == 1000)
+Olegverso.StopAll(); ns.SetVolume(200); cvars.Sound_MasterVolume = "0.5"
+Reset(); ns.PlayLocal(A)
+now = now + 100; ns.SetVolume(100); assert(#played == 4); Olegverso.StopAll(); Reset(); stopped = 0
 
 -- Enviar: grupo, intervalo, bloqueio, recusa e sem grupo.
 ns.Send(A); ns.Send(B)
@@ -252,7 +303,8 @@ Is(played); Is(printed)
 From("Ana-Reino", "outra/x"); Is(played); Is(printed, "Ana enviou: outra/x (você não tem")
 -- O chat diz quem enviou; som só para mim e pessoa silenciada não aparecem.
 Reset(); From("Ana-Reino", A); Is(printed, "Ana enviou: " .. ns.sounds[A].title); ns.PlayLocal(B); assert(#printed == 1)
-Reset(); ns.Send(A); From("Eu Sobrenome", A); Is(printed, "Você enviou: " .. ns.sounds[A].title)
+Reset(); ns.Send(A); From("Eu Sobrenome", A); Is(printed, "Você enviou para o grupo: " .. ns.sounds[A].title)
+Reset(); ns.Send(A, "GUILD"); From("Eu Sobrenome", A, "GUILD"); Is(sent, "GUILD " .. A); Is(printed, "Você enviou para a guilda: " .. ns.sounds[A].title)
 Reset(); db.muted["Ana-Reino"] = true; From("Ana-Reino", A); Is(played); Is(printed); db.muted["Ana-Reino"] = nil
 db.listen = false; From("Ana-Reino", A); Is(played); From("Ana-Reino", A, "GUILD"); Is(played, "babuino"); db.listen = true
 Reset(); db.listenGuild = false; From("Ana-Reino", A, "GUILD"); Is(played); From("Ana-Reino", A); Is(played, "babuino"); db.listenGuild = true
@@ -403,7 +455,7 @@ assert(ns.Fold(" VOCÊ é, Ruim! ") == "voce-e-ruim" and ns.Fold("ÇÃÕÍÚ") =
 
 -- Janela: monta, escolhe pessoa, rola, busca sem acento, acende, enche os favoritos e abre todos os menus.
 SlashCmdList.OLEGVERSO(""); assert(OlegversoFrame:IsShown())
-local notice; for _, w in ipairs(frames) do if w.label == "Versão nova: Contrato 1.0.1" then notice = w end end
+local notice; for _, w in ipairs(frames) do if w.label == "Atualize: Contrato 1.0.1" then notice = w end end
 assert(notice and notice.shown)
 local function Pads()
   local count, first = 0, nil
@@ -521,7 +573,10 @@ local function Written(text) for _, w in ipairs(frames) do if w.kind == "FontStr
 Reset(); Tick(20); wipe(sent); From("Ana-Reino", "who", "GUILD"); From("Bia-Reino", "who", "GUILD"); Tick(4); Is(sent, "GUILD here 1.10.0")
 From("Ana-Reino", "who"); Tick(4); Is(sent, "GUILD here", "PARTY here"); Tick(20); From("Ana-Reino", "who", "GUILD"); Tick(4); assert(#sent == 3)
 Reset(); Tick(0); From("Ana-Reino", "here x"); From("Ana-Reino", "here "); assert(#ns.Online() == 1); Is(played); Is(printed)
-SlashCmdList.OLEGVERSO(""); Click(Named("Online")); Is(sent, "PARTY who", "GUILD who"); assert(OlegversoOnline.shown and Written("Procurando..."))
+SlashCmdList.OLEGVERSO(""); local volume = OlegversoFrame.volume; assert(volume:GetValue() == 4 and Written("50%"))
+Click(volume.less); assert(db.volume == 80 and Written("40%") and ns.status == "Volume em 40%."); volume:SetValue(0); assert(db.volume == 20 and Written("10%"))
+Click(volume.less); assert(db.volume == 20); for _ = 1, 9 do Click(volume.more) end; assert(db.volume == 1000 and Written("100%")); volume:SetValue(4); assert(db.volume == 100)
+Click(Named("Online")); Is(sent, "PARTY who", "GUILD who"); assert(OlegversoOnline.shown and Written("Procurando..."))
 From("Eu Sobrenome", "who"); From("Eu Sobrenome", "who", "GUILD"); Tick(1); From("Bia-Reino", "here 1.1.1", "GUILD"); From("Bia-Reino", "here 1.1.1"); From("Ana-Reino", "here 1.1.2")
 Tick(4); assert(#sent == 2 and Written("3 pessoas com o addon ligado") and Written("1.1.2"))
 local list = ns.Online(); assert(#list == 3 and list[1].name == "Você" and list[2].name == "Ana" and list[3].version == "1.1.1")

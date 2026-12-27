@@ -12,6 +12,7 @@ const run = promisify(execFile); // falha (rejeita) se o programa sair com erro
 
 const AUDIO = new Set([".mp3", ".wav", ".ogg", ".m4a", ".flac"]);
 const LOUDNESS = -16; // LUFS: todos os áudios saem com o mesmo volume
+const QUIET = -23.2; // dB: cópia baixa de cada áudio ("_baixo"), para a metade de baixo da barra de volume
 const MAX_GAIN = 20; // dB: um áudio quase mudo não vira só chiado
 
 const [source, guild] = process.argv.slice(2);
@@ -67,8 +68,11 @@ async function convert(sound) {
 	const loudness = Number(measured.stderr.match(/Integrated loudness:\s+I:\s+(-?[\d.]+) LUFS/)?.[1]);
 	// -70 é o "não deu para medir" do ffmpeg (áudio curto demais ou mudo).
 	const gain = loudness > -70 ? Math.min(LOUDNESS - loudness, MAX_GAIN) : 0;
-	await run("ffmpeg", ["-v", "error", "-y", "-i", input, "-vn", "-map_metadata", "-1",
-		"-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.89:level=false`, "-ar", "44100", "-c:a", "libvorbis", "-q:a", "4", "-fflags", "+bitexact", target]);
+	const output = (filter, path) => ["-vn", "-map_metadata", "-1",
+		"-af", `volume=${gain.toFixed(1)}dB,alimiter=limit=0.89:level=false${filter}`,
+		"-ar", "44100", "-c:a", "libvorbis", "-q:a", "4", "-fflags", "+bitexact", path];
+	await run("ffmpeg", ["-v", "error", "-y", "-i", input, ...output("", target),
+		...output(`,volume=${QUIET}dB,aresample=out_chlayout=mono:rematrix_maxval=1`, join(out, "Sounds", `${sound.id}_baixo.ogg`))]);
 	sound.seconds = Number((await run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", target])).stdout);
 	if (!(sound.seconds > 0)) throw new Error(`Áudio vazio: ${sound.file}`);
 }
@@ -98,7 +102,7 @@ writeFileSync(join(out, "Pack.lua"), [
 	"-- Gerado por tools/pack.mjs. Não edite: mude a pasta dos áudios e gere de novo.",
 	`Olegverso.RegisterPack(${lua(packId)}, ${lua(guild)}, ${lua(`Interface\\AddOns\\${folder}\\Sounds\\`)}, {`,
 	...sounds.map((s) => `  { ${lua(s.id)}, ${lua(s.group)}, ${lua(s.title)}, ${s.seconds.toFixed(1)} },`),
-	"})",
+	"}, true)",
 	"",
 ].join("\n"));
 console.log(`${folder}: ${sounds.length} áudios`);

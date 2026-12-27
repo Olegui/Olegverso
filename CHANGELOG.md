@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Barra de volume dos áudios na parte de baixo da janela, de 10% a 100%. Acima de 50%, dá para ouvir bem mesmo com o volume geral do jogo baixo. Durante um áudio, abaixar vale na hora; aumentar, e passar de 50% para baixo, vale por completo a partir do próximo. Vale só para você e não mexe nas opções de som do jogo. Precisa do pacote de áudios na versão nova (Contrato 1.1.0).
+- Botão no minimapa: clique para abrir ou fechar a janela, arraste para mudar de lugar.
+- O chat diz se você enviou o áudio para o grupo ou para a guilda.
+- Saiu a opção "Usar o volume do jogo para": os áudios seguem o volume geral do jogo e a barra nova.
+
 ## 1.1.5
 
 - Comando curto para abrir a janela: `/ov`.

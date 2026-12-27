@@ -4,11 +4,15 @@
 ## Notes-ptBR: Uma mesa de som para o seu grupo e a sua guilda. Precisa de um pacote de áudios. Abra com /ov.
 ## Author: Oleg (assantech.com.br)
 ## Category: Assan
-## Version: 1.1.5
+## Version: 1.2.0
 ## SavedVariables: OlegversoDB
 ## AddonCompartmentFunc: Olegverso_Toggle
 ## IconTexture: Interface\AddOns\Olegverso\Art\Icon.tga
 
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0.lua
 Core.lua
 Vitals.lua
 Fight.lua
