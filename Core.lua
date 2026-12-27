@@ -125,9 +125,9 @@ function ns.PlayLocal(ref, from)
   local sound = ns.sounds[ref]
   if not sound then return false end
   local file, copies = Mix(sound)
+  StopLocal() -- antes da primeira cópia: uma pausa entre elas soaria como eco
   local ok, new = PlaySoundFile(file, "Master")
   if ok then
-    StopLocal() -- antes das cópias, para as duas pilhas não disputarem os canais de som do jogo
     local extra = {}
     for _ = 2, copies do
       local played, layer = PlaySoundFile(file, "Master")
@@ -150,7 +150,7 @@ function ns.PlayQueue(refs, target, index)
   local before = handle
   local send = target and nextSend <= GetTime()
   if send then ns.Send(ref, target) else ns.PlayLocal(ref) end
-  if handle == before then return ns.PlayQueue(refs, target, index + 1) end -- este não tocou
+  if not handle or handle == before then return ns.PlayQueue(refs, target, index + 1) end -- este não tocou
   local mine, seconds = handle, ns.sounds[ref].seconds
   C_Timer.After(send and math.max(seconds, db.gap) or seconds, function()
     if handle == mine then ns.PlayQueue(refs, target, index + 1) end
@@ -399,8 +399,8 @@ end
 function ns.Fire(key)
   local trigger = db.triggers[key]
   if not trigger or not trigger.ref then return end
-  -- Dentro do intervalo entre sons, o automático ainda toca para você.
-  if trigger.group and nextSend <= GetTime() and not (key == "mana" and ns.HealerBlock()) then
+  -- Só a mana do healer vai para o grupo. Dentro do intervalo entre sons, ela ainda toca para você.
+  if key == "mana" and trigger.group and nextSend <= GetTime() and not ns.HealerBlock() then
     ns.Send(trigger.ref, "GROUP") -- automático nunca toca para a guilda inteira
   else
     ns.PlayLocal(trigger.ref)

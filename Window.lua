@@ -590,10 +590,9 @@ local function BuildConfig()
         end)
       end
     end)
-    if not trigger.fight then
-      Check(566, trigger.healer and "Grupo, se healer" or "Para o grupo", function() return Entry().group end,
-        function(on) Entry().group = on end, nil, trigger.healer
-        and "O grupo ouve só em masmorra e se a sua função no grupo for de healer. Em raid e nos outros casos, toca só para você.")
+    if trigger.healer then
+      Check(566, "Grupo, se healer", function() return Entry().group end, function(on) Entry().group = on end, nil,
+        "O grupo ouve só em masmorra e se a sua função no grupo for de healer. Em raid e nos outros casos, toca só para você.")
     end
     y = y + 35
   end

@@ -243,11 +243,14 @@ ns.SetVolume(40); assert(ns.status == "Volume em 20%.")
 for master, copies in pairs({ ["0"] = 46, ["0.10000000149012"] = 46, ["0.20000000298023"] = 26, ["0.5"] = 8, ["1"] = 2 }) do
   cvars.Sound_MasterVolume = master; Olegverso.StopAll(); Reset(); ns.SetVolume(1000); ns.PlayLocal(A); assert(#played == copies, master .. ": " .. #played)
 end
--- Trocar de áudio no máximo: as cópias do anterior saem antes das novas, para caber nos canais de som do jogo.
+-- Trocar de áudio no máximo: o anterior inteiro sai antes da primeira cópia. Uma pausa entre as cópias soaria como eco.
 cvars.Sound_MasterVolume = "0.1"; Olegverso.StopAll(); ns.PlayLocal(A); Reset(); stopped = 0
 local play, most = PlaySoundFile, 0
 function PlaySoundFile(...) local ok, id = play(...); most = math.max(most, 46 + #played - stopped); return ok, id end
-ns.PlayLocal(A); PlaySoundFile = play; assert(#played == 46 and stopped == 46 and most == 47, most)
+ns.PlayLocal(A); PlaySoundFile = play; assert(#played == 46 and stopped == 46 and most == 46, most)
+-- Na fila, um som que o jogo recusa é pulado na hora, mesmo com outro tocando antes.
+function PlaySoundFile(file, ...) if file:find("babuino", 1, true) then return false end return play(file, ...) end
+Reset(); ns.PlayQueue({ A, B }); PlaySoundFile = play; assert(#played == 46 and ns.current.ref == B)
 -- Um volume salvo que não existe mais volta ao normal.
 db.volume = 400; ns.FixVolume(); assert(db.volume == 100); db.volume = 1000; ns.FixVolume(); assert(db.volume == 1000)
 Olegverso.StopAll(); ns.SetVolume(200); cvars.Sound_MasterVolume = "0.5"
@@ -271,7 +274,7 @@ channel = "PARTY"
 Reset(); db.target = "GUILD"; ns.Send(A); ns.Send(B, "GROUP"); Is(sent, "GUILD " .. A); assert(ns.status:find("Espere"))
 Reset(); ns.Send(A, "GROUP"); Is(sent, "PARTY "); Reset(); inGuild = false; ns.Send(A); Is(sent); Is(played, "babuino")
 assert(ns.status:find("Sem guilda")); inGuild = true
-db.triggers.level = { ref = A, group = true }; Reset(); Event("PLAYER_LEVEL_UP"); Is(sent, "PARTY "); db.target = "GROUP"
+db.target = "GROUP"
 
 -- Receber: outro jogador, eu mesmo, insistência, lixo, valor escondido, silenciado e som que falta.
 -- Sons e Parar vêm no canal novo; versões e Online, no de sempre.
@@ -309,10 +312,10 @@ Reset(); db.muted["Ana-Reino"] = true; From("Ana-Reino", A); Is(played); Is(prin
 db.listen = false; From("Ana-Reino", A); Is(played); From("Ana-Reino", A, "GUILD"); Is(played, "babuino"); db.listen = true
 Reset(); db.listenGuild = false; From("Ana-Reino", A, "GUILD"); Is(played); From("Ana-Reino", A); Is(played, "babuino"); db.listenGuild = true
 
--- Sons automáticos: só para mim por padrão, para o grupo se marcado, e local dentro do intervalo.
+-- Sons automáticos: só para mim, mesmo com o "Para o grupo" que versões antigas deixaram salvo.
 Reset(); Event("PLAYER_DEAD"); Is(played)
 db.triggers.dead = { ref = A }; Event("PLAYER_DEAD"); Is(played, "babuino"); Is(sent)
-db.triggers.dead.group = true; Event("PLAYER_DEAD"); Event("PLAYER_DEAD"); Is(sent, A); assert(#played == 3)
+db.triggers.dead.group = true; Event("PLAYER_DEAD"); Is(sent); assert(#played == 2)
 
 -- Mana legível: toca ao chegar no limite, rearma 5 pontos acima e respeita os 15 s.
 Reset(); db.triggers.mana = { ref = B }; db.manaPercent = 20
@@ -369,7 +372,9 @@ for _, case in ipairs({ { "party", "HEALER", "PARTY", true }, { "party", "HEALER
   { "raid", "HEALER", "RAID" }, { "none", "HEALER", "PARTY" }, { "party", "DAMAGER", "PARTY" }, { "party", SECRET, "PARTY" } }) do
   Reset(); place, role, channel = case[1], case[2], case[3]; ns.Fire("mana"); assert(#sent == (case[4] and 1 or 0)); Is(played, "domek-opa")
 end
-place, role, channel = "none", "NONE", "PARTY"
+-- Nunca para a guilda, e só aqui dentro do intervalo entre sons.
+Reset(); place, role, channel, db.target = "party", "HEALER", "PARTY", "GUILD"; ns.Fire("mana"); ns.Fire("mana"); Is(sent, "PARTY "); assert(#played == 2)
+place, role, channel, db.target = "none", "NONE", "PARTY", "GROUP"
 
 -- Versão: ao entrar, diz a minha; quem tem a mais nova responde uma vez, e quem está atrás é avisado e lembrado.
 Reset(); Tick(0); wipe(sent)

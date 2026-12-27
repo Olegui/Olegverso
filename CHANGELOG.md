@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Sons automáticos: só a mana baixa do healer, em masmorra, ainda pode tocar para o grupo. Morte, nível, combate, convite e vida baixa tocam só para você, mesmo que "Para o grupo" estivesse marcado. As opções de fim da luta não mudaram.
+- Áudio com eco de vez em quando: o anterior agora para antes de o novo começar, o que deve reduzir o problema.
+
 ## 1.2.1
 
 - Ícone novo no minimapa, na lista de addons e no medalhão da janela.
