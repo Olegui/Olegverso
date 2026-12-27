@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Ícone novo no minimapa, na lista de addons e no medalhão da janela.
+
 ## 1.2.0
 
 - Barra de volume dos áudios na parte de baixo da janela, de 10% a 100%. Acima de 50%, dá para ouvir bem mesmo com o volume geral do jogo baixo. Durante um áudio, abaixar vale na hora; aumentar, e passar de 50% para baixo, vale por completo a partir do próximo. Vale só para você e não mexe nas opções de som do jogo. Precisa do pacote de áudios na versão nova (Contrato 1.1.0).

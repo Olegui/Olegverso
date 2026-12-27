@@ -453,7 +453,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     LibStub("LibDBIcon-1.0"):Register("Olegverso", LibStub("LibDataBroker-1.1"):NewDataObject("Olegverso", {
       type = "launcher",
       icon = "Interface\\AddOns\\Olegverso\\Art\\Icon.tga",
-      iconCoords = { 0.18, 0.82, 0.18, 0.82 }, -- só a corneta: o aro já é o do minimapa
+      iconCoords = { 0.217, 0.783, 0.143, 0.709 }, -- só o bigode e os botões: a mesa inteira some no tamanho do minimapa
       OnClick = function() Olegverso_Toggle() end,
       OnTooltipShow = function(tip)
         tip:AddLine("Olegverso")

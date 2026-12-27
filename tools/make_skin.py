@@ -2,11 +2,11 @@
 
     ../BeastCodex/.cache/venv/Scripts/python tools/make_skin.py
 
-Lê art-src/Janela.png (feita por clean_window.py) e art-src/pecas-original.jpg.
+Lê art-src/Janela.png (feita por clean_window.py), art-src/pecas-original.jpg e art-src/icone.jpg.
 """
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path(__file__).parent.parent
 UNIT = 2496 / 900  # pixels da arte por unidade da janela
@@ -137,7 +137,16 @@ def window():
     art, canvas, put = frame(WIDTH, HEIGHT)
 
     put((632, 340, 2343, 1251), 21, 98, "cut", 12, (794, 358, 70))  # o painel do meio
-    put((143, 144, 326, 327), 25, 22, "round")  # o megafone
+    icon = Image.open(ROOT / "art-src" / "icone.jpg").convert("RGB")
+    hole = Image.new("L", (132 * 4, 132 * 4))
+    ImageDraw.Draw(hole).ellipse((0, 0, 132 * 4 - 1, 132 * 4 - 1), 255)
+    hole = hole.resize((132, 132), Image.LANCZOS)
+    face = icon.crop((436, 338, 1604, 1506)).resize(hole.size, Image.LANCZOS)  # o bigode e os botões
+    shade = Image.new("L", hole.size)
+    ImageDraw.Draw(shade).ellipse((5, 7, 127, 129), 255)
+    face = Image.composite(face, ImageEnhance.Brightness(face).enhance(0.3), shade.filter(ImageFilter.GaussianBlur(4)))  # sombra do aro
+    art.paste(face, (169, 169), hole)
+    put((143, 144, 326, 327), 25, 22, "round")  # o medalhão
     put((347, 170, 971, 298), 99, 32, "cut", 20)  # a placa do nome
     put((154, 1467, 2340, 1533), 326, 516, "cut", 16, (373, 30, 24))  # a barra do som
 
@@ -145,7 +154,9 @@ def window():
     texture = Image.new("RGBA", (2048, 1024))
     texture.paste(out, (0, 0))
     save(texture, "Window.tga")
-    save(art.crop((146, 146, 324, 324)).convert("RGBA").resize((64, 64), Image.LANCZOS), "Icon.tga")  # o megafone
+    logo = icon.convert("RGBA").crop((82, 119, 1966, 2003))
+    save(logo.resize((128, 128), Image.LANCZOS), "Icon.tga")
+    logo.convert("RGB").resize((400, 400), Image.LANCZOS).save(ROOT / "media" / "logo-400.png")  # CurseForge
     return f"{{ w = {WIDTH}, h = {HEIGHT}, right = {out.width / 2048:.5f}, bottom = {1020 / 1024:.5f} }}"
 
 

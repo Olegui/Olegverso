@@ -2,7 +2,8 @@
 // Uso: node tools/pack.mjs "<pasta dos áudios>" "<nome da guilda>"   (precisa de ffmpeg no PATH)
 // "Pessoa - Frase.mp3" vira o som "Frase" no grupo "Pessoa". A pasta original só é lida.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, extname, join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,17 +30,25 @@ const files = readdirSync(source, { withFileTypes: true })
 	.map((entry) => entry.name);
 if (!files.length) throw new Error(`Nenhum áudio em ${source}`);
 
+const folder = `Olegverso_${packId.replace(/-/g, "_")}`;
+// O pacote mora ao lado do addon, no repositório dele: só Pack.lua, ids.json e Sounds são gerados de novo.
+const out = join(dirname(fileURLToPath(import.meta.url)), "..", "..", folder);
+// Conteúdo do áudio -> id: renomear o arquivo muda só o nome na tela. Favoritos, automáticos e quem tem o pacote antigo seguem valendo.
+const idsFile = join(out, "ids.json");
+const ids = existsSync(idsFile) ? JSON.parse(readFileSync(idsFile, "utf8")) : {};
+
 const sounds = files.map((file) => {
 	const name = parse(file).name.normalize("NFC").trim();
 	const cut = name.match(/^(.+?)\s+-\s+(.+)$/);
-	return { file, id: slug(name), name, group: cut?.[1], title: cut?.[2] ?? name };
+	const hash = createHash("sha1").update(readFileSync(join(source, file))).digest("hex");
+	return { file, id: (ids[hash] ??= slug(name)), name, group: cut?.[1], title: cut?.[2] ?? name };
 });
 
-// O id viaja entre os jogadores, então vem do nome do arquivo e não pode repetir.
+// O id viaja entre os jogadores, então vem do primeiro nome do arquivo e não pode repetir.
 const seen = new Map();
 for (const sound of sounds) {
 	if (!sound.id) throw new Error(`Nome sem letras nem números: ${sound.file}`);
-	if (seen.has(sound.id)) throw new Error(`Nomes parecidos demais, renomeie um: "${seen.get(sound.id)}" e "${sound.file}"`);
+	if (seen.has(sound.id)) throw new Error(`Áudios iguais ou com nomes parecidos demais, tire ou renomeie um: "${seen.get(sound.id)}" e "${sound.file}"`);
 	seen.set(sound.id, sound.file);
 }
 
@@ -55,9 +64,6 @@ for (const sound of sounds) {
 const last = (sound) => (sound.group === "Outros" ? 1 : 0);
 sounds.sort((a, b) => last(a) - last(b) || a.group.localeCompare(b.group, "pt") || a.title.localeCompare(b.title, "pt"));
 
-const folder = `Olegverso_${packId.replace(/-/g, "_")}`;
-// O pacote mora ao lado do addon, no repositório dele: só Pack.lua e Sounds são gerados de novo.
-const out = join(dirname(fileURLToPath(import.meta.url)), "..", "..", folder);
 rmSync(join(out, "Sounds"), { recursive: true, force: true });
 mkdirSync(join(out, "Sounds"), { recursive: true });
 
@@ -98,6 +104,7 @@ if (!existsSync(toc)) writeFileSync(toc, [
 	"Pack.lua",
 	"",
 ].join("\n"));
+writeFileSync(idsFile, `${JSON.stringify(ids, null, "\t")}\n`);
 writeFileSync(join(out, "Pack.lua"), [
 	"-- Gerado por tools/pack.mjs. Não edite: mude a pasta dos áudios e gere de novo.",
 	`Olegverso.RegisterPack(${lua(packId)}, ${lua(guild)}, ${lua(`Interface\\AddOns\\${folder}\\Sounds\\`)}, {`,
