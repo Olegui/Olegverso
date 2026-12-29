@@ -21,9 +21,8 @@ UnitIsDeadOrGhost = function() return dead end
 Ambiguate = function(name) return name:match("^[^-]+") end
 local sentBy, registered = {}, {}
 C_ChatInfo = {
-  InChatMessagingLockdown = function() return locked end,
   RegisterAddonMessagePrefix = function(prefix) registered[prefix] = true end,
-  SendAddonMessage = function(prefix, text, to) sentBy[text] = prefix; sent[#sent + 1] = to .. " " .. text; return result end,
+  SendAddonMessage = function(prefix, text, to) if locked then return 11 end sentBy[text] = prefix; sent[#sent + 1] = to .. " " .. text; return result end,
 }
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 }, PowerType = { Mana = 0 } }
 local mana, manaMax, hidden, combat, cvars = 1000, 1000, false, false, {}
@@ -82,7 +81,7 @@ for name in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetFrameStrata S
   EnableKeyboard SetClampedToScreen RegisterForDrag SetJustifyH SetJustifyV SetWordWrap SetAutoFocus SetMaxLetters SetFontObject
   RegisterForClicks SetHitRectInsets RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
   StartMoving StopMovingOrSizing CreateTitle SetTexture SetTexCoord SetBlendMode SetAlpha SetVertexColor SetTextColor
-  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine]]):gmatch("%S+") do METHODS[name] = function() end end
+  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing]]):gmatch("%S+") do METHODS[name] = function() end end
 local menus, frames = {}, {}
 local function Widget(kind)
   local w = setmetatable({ kind = kind, shown = true, scripts = {}, items = {}, label = "" }, { __index = METHODS })
@@ -127,6 +126,13 @@ CreateFrame = function(kind, name)
 end
 function METHODS:SetAlpha(alpha) self.alpha = alpha end
 function METHODS:GetAlpha() return self.alpha or 1 end
+local over = false
+function METHODS:IsMouseOver() return over end
+function METHODS:SetSize(w, h) self.w, self.h = w, h; if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self) end end
+function METHODS:GetStringHeight() return 14 * math.ceil(#self.label / 60) end
+function METHODS:GetWidth() return self.w end
+function METHODS:GetHeight() return self.h end
+function METHODS:SetPoint(_, x, y) self.x, self.y = x, y end
 function METHODS:GetCenter() return 300, 400 end
 function METHODS:SetScale(scale) self.scale = scale end
 function METHODS:GetScale() return self.scale or 1 end
@@ -160,7 +166,8 @@ GetNumGroupMembers = function() return 2 end
 UnitIsVisible = function(unit) return unit == "party1" end
 UnitAffectingCombat = function() return allyFighting end
 
-local place, role = "none", "NONE"
+local place, role, class = "none", "NONE", "PRIEST"
+UnitClass = function() return "Classe", class end
 IsInInstance = function() return place ~= "none", place end
 UnitGroupRolesAssigned = function() return role end
 
@@ -176,13 +183,14 @@ before = #frames
 assert(loadfile("Fight.lua"))("Olegverso", ns)
 local fight = frames[before + 1]
 assert(loadfile("Art.lua"))("Olegverso", ns)
+assert(loadfile("News.lua"))("Olegverso", ns)
 assert(loadfile("Window.lua"))("Olegverso", ns)
 assert(SLASH_OLEGVERSO1 == "/olegverso" and SLASH_OLEGVERSO2 == "/oleg" and SLASH_OLEGVERSO3 == "/ov")
 assert(loadfile("../Olegverso_contrato/Pack.lua"))()
 Event("CHAT_MSG_ADDON", "Olegverso", "contrato/babuino", "PARTY", "Ana-Reino") -- antes de carregar: ignora
 Event("ADDON_LOADED", "Outro")
 assert(not ns.db)
-OlegversoDB = { channel = "SFX" } -- opção que existiu até a 1.1.5: não vale mais
+OlegversoDB = { channel = "SFX", seenNews = ns.NEWS.version } -- channel: opção que existiu até a 1.1.5, não vale mais
 local minimap = {}
 LibStub = function(lib) return {
   NewDataObject = function(_, name, object) assert(lib == "LibDataBroker-1.1" and name == "Olegverso"); return object end,
@@ -369,9 +377,12 @@ Reset(); SlashCmdList.OLEGVERSO("teste"); Is(printed, "Mana", "Top")
 -- Mana baixa vai para o grupo só com o healer em masmorra; nos outros casos toca só aqui.
 db.triggers.mana = { ref = B, group = true }
 for _, case in ipairs({ { "party", "HEALER", "PARTY", true }, { "party", "HEALER", "INSTANCE_CHAT", true }, { "party", "HEALER", "RAID" },
-  { "raid", "HEALER", "RAID" }, { "none", "HEALER", "PARTY" }, { "party", "DAMAGER", "PARTY" }, { "party", SECRET, "PARTY" } }) do
-  Reset(); place, role, channel = case[1], case[2], case[3]; ns.Fire("mana"); assert(#sent == (case[4] and 1 or 0)); Is(played, "domek-opa")
+  { "raid", "HEALER", "RAID" }, { "none", "HEALER", "PARTY" }, { "party", "DAMAGER", "PARTY" }, { "party", "TANK", "PARTY" },
+  { "party", "NONE", "PARTY", true }, { "party", SECRET, "PARTY", true }, { "party", "NONE", "PARTY", false, "WARRIOR" }, { "party", "HEALER", "PARTY", true, "WARRIOR" } }) do
+  Reset(); place, role, channel, class = case[1], case[2], case[3], case[5] or "PRIEST"; ns.Fire("mana"); assert(#sent == (case[4] and 1 or 0)); Is(played, "domek-opa")
 end
+-- O motivo de o grupo não ter ouvido aparece na janela.
+Reset(); place, role, channel, class = "party", "DAMAGER", "PARTY", "PRIEST"; ns.Fire("mana"); assert(ns.status:find("Mana baixa: só você ouviu, sua função"))
 -- Nunca para a guilda, e só aqui dentro do intervalo entre sons.
 Reset(); place, role, channel, db.target = "party", "HEALER", "PARTY", "GUILD"; ns.Fire("mana"); ns.Fire("mana"); Is(sent, "PARTY "); assert(#played == 2)
 place, role, channel, db.target = "none", "NONE", "PARTY", "GROUP"
@@ -438,6 +449,20 @@ Olegverso.StopAll(); assert(stopped > 0); stopped = 0; Olegverso.StopAll(); asse
 -- Um som por vez: o novo corta o anterior, meu ou dos outros.
 Reset(); ns.PlayLocal(A); stopped = 0; ns.PlayLocal(B); assert(stopped == 1 and ns.current.ref == B)
 From("Ana-Reino", A); assert(stopped == 2 and ns.current.ref == A and ns.current.from == "Ana-Reino")
+
+-- Automático espera o som de outra pessoa acabar, sem cortar nem mandar por cima; se houver vários, toca o último.
+Olegverso.StopAll(); Reset(); stopped = 0; db.triggers.level, db.triggers.dead = { ref = B }, { ref = B }
+From("Ana-Reino", A); Event("PLAYER_DEAD"); Event("PLAYER_LEVEL_UP"); assert(stopped == 0); Is(played, "babuino")
+Tick(ns.sounds[A].seconds + 0.1); Is(played, "babuino", "domek-opa"); Tick(30); assert(#played == 2)
+db.triggers.mana, place, role = { ref = B, group = true }, "party", "HEALER"
+Reset(); From("Ana-Reino", A); ns.Fire("mana"); Is(sent); Tick(ns.sounds[A].seconds + 0.1); Is(sent, "PARTY " .. B); Is(played, "babuino", "domek-opa"); place, role = "none", "NONE"
+Olegverso.StopAll(); Reset(); From("Ana-Reino", A); now = now + 0.1; Event("PLAYER_DEAD"); From("Bia-Reino", A); Tick(ns.sounds[A].seconds - 0.05); assert(#played == 2); Tick(1); assert(#played == 3) -- chegou outro no meio
+Olegverso.StopAll(); Tick(30); Reset(); From("Ana-Reino", A); Event("PLAYER_DEAD"); ns.StopHere(); Tick(30); Is(played, "babuino") -- parar cancela a espera
+Reset(); From("Ana-Reino", A); Event("PLAYER_DEAD"); Olegverso.StopAll(); Tick(30); Is(played, "babuino")
+-- O top da luta também espera, mesmo quando o de dano sou eu.
+db.triggers.topDamage = { ref = B }; me = { ["Bia Sobrenome"] = true }; meter[2] = {}
+Reset(); Battle(30, 900); From("Ana-Reino", A); Tick(1); Is(played, "babuino"); Tick(ns.sounds[A].seconds + 1); Is(played, "babuino", "domek-opa")
+Tick(30); db.triggers.level, db.triggers.dead, db.triggers.topDamage, db.triggers.mana = nil, nil, nil, nil; Olegverso.StopAll(); stopped = 0
 
 -- Parar avisa quem recebeu, no mesmo destino e só enquanto o som ainda tocaria.
 Olegverso.StopAll(); Reset(); Olegverso.StopAll(); Is(sent)
@@ -508,28 +533,10 @@ assert(OlegversoFrame.playing.label:find("enviado por Ana")); Olegverso.StopAll(
 Click(pad, "RightButton")
 local pick = menus.context.items
 pick["Tocar sozinho"].items["Quando eu morrer"].pick(); assert(db.triggers.dead.ref == pad.sound.ref)
-pick["Colocar nos favoritos"].items["Favorito 2 (sem tecla)"].pick(); assert(db.slots[2] == pad.sound.ref)
-local key = Named(pad.sound.title); for _, w in ipairs(frames) do if w.binding and w.binding.label == "2" then key = w end end
-assert(key.text.label == pad.sound.title); Reset(); Click(key); Is(sent, "cerebro")
-for _, w in ipairs(frames) do if w.binding and w.binding.label == "3" then Reset(); Click(w); Is(sent); Is(printed, "favorito 3") end end
+wipe(db.slots); db.slots[1] = A; pick.Favorito.pick(); assert(db.slots[2] == pad.sound.ref) -- a primeira vaga
+pick.Favorito.pick(); assert(not db.slots[2] and db.slots[1] == A) -- de novo, tira
+for slot = 1, ns.SLOTS do db.slots[slot] = A end; pick.Favorito.pick(); assert(ns.status:find("ocupados")); wipe(db.slots)
 
--- Definir tecla pela janela: nova, troca, em uso (pergunta antes), Esc, botão do mouse, combate e tirar.
-local function Slot(n) return OlegversoFrame.keys[n] end
-local function Capture(n)
-  Click(Slot(n), "RightButton"); menus.context.items["Definir tecla"].pick()
-  for i = #frames, 1, -1 do if frames[i].scripts.OnKeyDown then return frames[i] end end
-end
-local cap = Capture(3); assert(cap.shown and Slot(3).binding.label == "...")
-cap.scripts.OnKeyDown(cap, "LALT"); assert(cap.shown); alt = true; cap.scripts.OnKeyDown(cap, "1")
-assert(not cap.shown and keymap["ALT-1"] == "OLEGVERSO_SLOT_3" and saved == 1 and Slot(3).binding.label == "ALT-1")
-Capture(3).scripts.OnKeyDown(cap, "3"); assert(not keymap["ALT-1"] and keymap["ALT-3"] == "OLEGVERSO_SLOT_3")
-Capture(3).scripts.OnKeyDown(cap, "2"); assert(keymap["ALT-2"] == "JUMP" and keymap["ALT-3"]) -- só troca se confirmar
-assert(popup[3] == "nome de JUMP"); popup[1].OnAccept(nil, popup[4]); assert(keymap["ALT-2"] == "OLEGVERSO_SLOT_3" and not keymap["ALT-3"])
-alt = false; Capture(2).scripts.OnKeyDown(cap, "ESCAPE"); assert(not cap.shown and not GetBindingKey("OLEGVERSO_SLOT_2") and Slot(2).binding.label == "2")
-Capture(2).scripts.OnMouseDown(cap, "LeftButton"); assert(not cap.shown and not GetBindingKey("OLEGVERSO_SLOT_2"))
-Capture(2).scripts.OnMouseDown(cap, "Button4"); assert(keymap.BUTTON4 == "OLEGVERSO_SLOT_2")
-Capture(2); combat = true; cap.scripts.OnEvent(cap); assert(not cap.shown); Capture(2); assert(not cap.shown and ns.status:find("combate")); combat = false
-Click(Slot(2), "RightButton"); menus.context.items["Tirar a tecla"].pick(); assert(not keymap.BUTTON4 and Slot(2).binding.label == "2")
 Search("nada disso"); assert(Pads() == 0); Search("")
 Click(Named("Guilda")); assert(db.target == "GUILD" and Named("Guilda").lit and not Named("Grupo").lit); Click(Named("Grupo"))
 Click(Named("Só eu")); Reset(); ns.Send(A); Is(sent); Is(played, "babuino"); ns.Send(A, "GROUP"); Is(sent, "PARTY "); Click(Named("Grupo"))
@@ -549,7 +556,7 @@ local grip = OlegversoFrame.grip
 grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 1020, 20 }; grip.scripts.OnUpdate(grip)
 assert(math.abs(OlegversoFrame:GetScale() - 1.2) < 0.001 and db.scale == 1)
 grip.scripts.OnMouseUp(grip); assert(math.abs(db.scale - 1.2) < 0.001 and not grip.scripts.OnUpdate)
-grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 9000, -9000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == math.min(1.6, 1000 / 586))
+grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 9000, -9000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == math.min(1.6, 1000 / ns.WINDOW.h))
 cursor = { 0, 2000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == 0.6); grip.scripts.OnHide(grip); assert(db.scale == 0.6)
 grip.scripts.OnMouseDown(grip, "RightButton"); assert(OlegversoFrame:GetScale() == 1 and db.scale == 1 and not grip.scripts.OnUpdate)
 -- Fechar volta ao começo: tela de sons, todos, sem busca.
@@ -591,6 +598,76 @@ Tick(25); locked = true; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); 
 channel, inGuild = nil, false; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); Tick(5); assert(#ns.Online() == 1 and Written("Você está sem grupo e sem guilda.")); channel, inGuild = "PARTY", true
 for i = 1, 15 do From("P" .. i .. "-Reino", "here 1.1.1") end; assert(#ns.Online() == 16)
 Click(Named("Online")); assert(not OlegversoOnline.shown); SlashCmdList.OLEGVERSO(""); Tick(60)
+
+-- Soundpad: volta ao entrar no jogo, mostra os favoritos, cabe em qualquer formato e segue o mouse na opacidade.
+wipe(db.slots); Reset(); assert(not ns.pad); db.padShown = true; Event("PLAYER_LOGIN"); local pad = ns.pad
+assert(pad.shown and not pad.buttons[1].shown)
+db.slots[2], db.slots[5], db.slots[7] = A, B, "outra/x"; ns.ShowPad(true)
+assert(pad.buttons[1].sound.ref == A and pad.buttons[2].sound.ref == B and pad.buttons[2].shown and not pad.buttons[3].shown)
+Reset(); Click(pad.buttons[2]); Is(sent, "PARTY " .. B); pad.scripts.OnUpdate(pad, 0.01); assert(pad.buttons[2].lit and not pad.buttons[1].lit)
+assert(pad.stop.shown); Olegverso.StopAll(); pad.scripts.OnUpdate(pad, 0.01); assert(not pad.stop.shown); -- o Parar só aparece com algo tocando
+ Reset(); Olegverso.PlaySlot(3); Is(sent); Is(printed, "favorito 3")
+
+-- Definir tecla pelo soundpad: nova, troca, em uso (pergunta antes), Esc, botão do mouse, combate e tirar. Com a janela fechada, o recado vai ao chat.
+db.slots[3] = A; pad.Refresh() -- os botões 1, 2 e 3 são as vagas 2, 3 e 5
+local function Slot(n) for _, button in ipairs(pad.buttons) do if button.shown and button.slot == n then return button end end end
+local function Capture(n)
+  Click(Slot(n), "RightButton"); menus.context.items["Definir tecla"].pick()
+  for i = #frames, 1, -1 do if frames[i].scripts.OnKeyDown then return frames[i] end end
+end
+assert(not OlegversoFrame.shown); Reset()
+local cap = Capture(3); assert(cap.shown and cap.text.label:find("Babuíno"))
+cap.scripts.OnKeyDown(cap, "LALT"); assert(cap.shown); alt = true; cap.scripts.OnKeyDown(cap, "1")
+assert(not cap.shown and keymap["ALT-1"] == "OLEGVERSO_SLOT_3" and saved == 1 and Slot(3).note.label == "ALT-1"); Is(printed, "Tecla de Babuíno: ALT-1")
+Capture(3).scripts.OnKeyDown(cap, "3"); assert(not keymap["ALT-1"] and keymap["ALT-3"] == "OLEGVERSO_SLOT_3")
+Capture(3).scripts.OnKeyDown(cap, "2"); assert(keymap["ALT-2"] == "JUMP" and keymap["ALT-3"]) -- só troca se confirmar
+assert(popup[3] == "nome de JUMP"); popup[1].OnAccept(nil, popup[4]); assert(keymap["ALT-2"] == "OLEGVERSO_SLOT_3" and not keymap["ALT-3"])
+alt = false; Capture(2).scripts.OnKeyDown(cap, "ESCAPE"); assert(not cap.shown and not GetBindingKey("OLEGVERSO_SLOT_2") and Slot(2).note.label == "")
+Capture(2).scripts.OnMouseDown(cap, "LeftButton"); assert(not cap.shown and not GetBindingKey("OLEGVERSO_SLOT_2"))
+Capture(2).scripts.OnMouseDown(cap, "Button4"); assert(keymap.BUTTON4 == "OLEGVERSO_SLOT_2")
+Capture(2); combat = true; cap.scripts.OnEvent(cap); assert(not cap.shown); Capture(2); assert(not cap.shown and ns.status:find("combate")); combat = false
+Click(Slot(2), "RightButton"); menus.context.items["Tirar a tecla"].pick(); assert(not keymap.BUTTON4 and Slot(2).note.label == "")
+Click(Slot(3), "RightButton"); menus.context.items["Tirar dos favoritos"].pick(); assert(not db.slots[3] and not keymap["ALT-2"] and not Slot(3)) -- a tecla sai junto
+
+-- Formatos: ninguém fora da janela nem por cima do outro; o que não cabe aparece ao rolar.
+for _, count in ipairs({ 1, 3, 10, ns.SLOTS }) do
+  wipe(db.slots); for slot = 1, count do db.slots[slot] = A end; pad.Refresh()
+  for _, size in ipairs({ { 210, 120 }, { 210, 900 }, { 1200, 120 }, { 340, 200 }, { 900, 900 } }) do
+    pad:SetSize(size[1], size[2])
+    local seen = {}
+    for offset = 0, count do
+      pad.scripts.OnMouseWheel(pad, offset == 0 and 999 or -1)
+      local shown = {}
+      for i, button in ipairs(pad.buttons) do if button.shown then shown[#shown + 1] = button; seen[i] = true end end
+      for i, one in ipairs(shown) do
+        assert(one.w >= 60 and one.h >= 14 and one.x >= 0 and one.x + one.w <= size[1] and -one.y >= 30 and -one.y + one.h <= size[2] - 7.9, count .. " " .. size[1])
+        for j = 1, i - 1 do
+          local two = shown[j]
+          assert(two.x + two.w <= one.x + 0.01 or one.x + one.w <= two.x + 0.01 or two.y - two.h >= one.y - 0.01 or one.y - one.h >= two.y - 0.01)
+        end
+      end
+    end
+    assert(#seen == count, #seen .. " de " .. count)
+  end
+end
+pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.4); over = true; pad.scripts.OnUpdate(pad, 0.1); assert(pad.alpha > 0.4 and pad.alpha < 1)
+pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 1); over = false; pad.grip.scripts.OnMouseDown(pad.grip); pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 1)
+pad.grip.scripts.OnMouseUp(pad.grip); assert(db.padAt.w == 900 and db.padAt.x == 100); pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.4)
+db.padHover, over = false, true; db.padAlpha = 70; pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.7)
+-- Um botão troca a janela pelo soundpad, e o outro faz o contrário. Só o que estava aberto volta ao entrar.
+Click(pad.dock); assert(not pad.shown and not db.padShown and OlegversoFrame.shown)
+Event("PLAYER_LOGIN"); assert(not pad.shown)
+Click(OlegversoFrame.popout); assert(pad.shown and db.padShown and not OlegversoFrame.shown)
+
+-- Novidades: a versão é a do .toc; quem instala agora não vê, quem atualiza vê até fechar uma vez.
+local toc = io.open("Olegverso.toc"):read("*a"); assert(toc:match("## Version: (%S+)") == ns.NEWS.version, "News.lua está com outra versão")
+for file in toc:gmatch("[%w%-%.\\]+%.lua") do assert(io.open((file:gsub("\\", "/"))), file) end
+assert(not OlegversoNews)
+local old = OlegversoDB; OlegversoDB = nil; Event("ADDON_LOADED", "Olegverso"); assert(OlegversoDB.seenNews == ns.NEWS.version)
+OlegversoDB = old; Event("ADDON_LOADED", "Olegverso"); assert(ns.db == db)
+db.seenNews = nil; Event("PLAYER_LOGIN"); Tick(10); assert(OlegversoNews.shown and Written(ns.NEWS[1][1])); assert(db.seenNews == nil)
+OlegversoNews:Hide(); assert(db.seenNews == ns.NEWS.version); Event("PLAYER_LOGIN"); Tick(10); assert(not OlegversoNews.shown)
+SlashCmdList.OLEGVERSO("novidades"); assert(OlegversoNews.shown); OlegversoNews:Hide()
 
 -- Bindings.xml cobre todos os atalhos, e cada um tem nome na tela do jogo.
 local xml = io.open("Bindings.xml"):read("*a")

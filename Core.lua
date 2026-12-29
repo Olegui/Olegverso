@@ -10,7 +10,7 @@ local LATENCY = 0.5 -- folga (s) para a rede não derrubar quem respeitou o inte
 local ECHO = 10 -- por quanto tempo (s) um envio meu pode voltar do servidor
 local GROUP_CHANNELS = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 
-ns.SLOTS = 10
+ns.SLOTS = 40 -- favoritos; cada um tem um atalho no Bindings.xml
 -- Dez passos, que a tela mostra de 10% a 100%. Aqui o 100 é o áudio como está no pacote, no meio da barra.
 ns.VOLUMES = { 20, 40, 60, 80, 100, 150, 200, 300, 500, 1000 }
 -- O jogo não muda o volume de um som, mas o mesmo arquivo tocado várias vezes junto se soma. Abaixo de 100, o arquivo é o "_baixo" do pacote.
@@ -142,6 +142,21 @@ function ns.PlayLocal(ref, from)
   return ok
 end
 
+-- Um som automático não corta o de outra pessoa: espera acabar. Se vários esperarem, só o último toca.
+local pending
+function ns.WhenFree(play)
+  local current = ns.current
+  local left = current and current.from and current.ends - GetTime() or 0
+  if left <= 0 then
+    pending = nil
+    return play()
+  end
+  pending = play
+  C_Timer.After(left, function()
+    if pending == play then ns.WhenFree(play) end -- pode ter chegado outro no meio
+  end)
+end
+
 -- Toca um depois do outro, só aqui ou também para target. Para no meio se alguém parar o som ou tocar outro.
 function ns.PlayQueue(refs, target, index)
   index = index or 1
@@ -169,9 +184,9 @@ local function PrefixOf(text)
   return (text == STOP or text:find("/", 1, true)) and SOUND_PREFIX or PREFIX
 end
 
--- Avisa os outros. Devolve se o aviso saiu.
+-- Avisa os outros. Devolve se o aviso saiu. Tenta sempre: quem sabe se o jogo bloqueou é a resposta do envio,
+-- e InChatMessagingLockdown fala do chat, não dos avisos entre addons.
 local function Notify(text, channel)
-  if C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return false end
   sentAt[text] = GetTime()
   local result = C_ChatInfo.SendAddonMessage(PrefixOf(text), text, channel)
   return result == true or result == 0 -- 0 = Enum.SendAddonMessageResult.Success
@@ -179,12 +194,14 @@ end
 
 -- Para só aqui: quem recebeu não quer ouvir, mas os outros continuam ouvindo.
 function ns.StopHere()
+  pending = nil
   StopLocal()
   Status("Você parou o som, só para você.")
 end
 
 -- Para tudo aqui e, nos outros, só o que eu mandei e ainda estaria tocando.
 function Olegverso.StopAll()
+  pending = nil
   StopLocal()
   for target, ends in pairs(sentUntil) do
     local channel = ends > GetTime() and Channel(target)
@@ -231,7 +248,7 @@ function Olegverso.PlaySlot(slot)
   if db.slots[slot] then
     ns.Send(db.slots[slot])
   else
-    Chat("O favorito " .. slot .. " está vazio. Clique com o botão direito em um áudio para colocá-lo ali.")
+    Chat("O favorito " .. slot .. " está vazio. Clique com o botão direito em um áudio e marque Favorito.")
   end
 end
 
@@ -390,21 +407,29 @@ end
 
 -- Mana baixa só interessa ao grupo quando é a do healer, e em masmorra: em raid seria um aviso atrás do outro.
 -- Devolve o motivo de não avisar o grupo, se houver.
+local HEALERS = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true }
 function ns.HealerBlock()
   local _, place = IsInInstance()
   if place ~= "party" or IsInRaid() then return "fora de masmorra" end
-  if NotSecret(UnitGroupRolesAssigned("player")) ~= "HEALER" then return "sua função no grupo não é de healer" end
+  local role = NotSecret(UnitGroupRolesAssigned("player"))
+  if role == "HEALER" then return end
+  if role == "TANK" or role == "DAMAGER" then return "sua função no grupo não é de healer" end
+  -- Grupo montado na mão não tem função definida: vale a opção marcada, se a classe cura.
+  local _, class = UnitClass("player")
+  if not HEALERS[class] then return "sua classe não cura" end
 end
 
 function ns.Fire(key)
   local trigger = db.triggers[key]
   if not trigger or not trigger.ref then return end
-  -- Só a mana do healer vai para o grupo. Dentro do intervalo entre sons, ela ainda toca para você.
-  if key == "mana" and trigger.group and nextSend <= GetTime() and not ns.HealerBlock() then
-    ns.Send(trigger.ref, "GROUP") -- automático nunca toca para a guilda inteira
-  else
-    ns.PlayLocal(trigger.ref)
-  end
+  ns.WhenFree(function()
+    if not trigger.ref then return end -- tirado enquanto esperava
+    if key ~= "mana" or not trigger.group then return ns.PlayLocal(trigger.ref) end
+    -- Só a mana do healer vai para o grupo. Dentro do intervalo entre sons, ela ainda toca para você.
+    local block = ns.HealerBlock() or nextSend > GetTime() and "ainda no intervalo entre sons"
+    if not block then return ns.Send(trigger.ref, "GROUP") end -- automático nunca toca para a guilda inteira
+    if ns.PlayLocal(trigger.ref) then Status("Mana baixa: só você ouviu, " .. block .. ".") end
+  end)
 end
 
 -- "Você é" -> "voce-e", igual aos ids do pack.mjs, para a busca ignorar acento.
@@ -421,6 +446,7 @@ function ns.Fold(text)
 end
 
 BINDING_NAME_OLEGVERSO_TOGGLE = "Olegverso: abrir a janela"
+BINDING_NAME_OLEGVERSO_PAD = "Olegverso: mostrar o soundpad"
 BINDING_NAME_OLEGVERSO_STOP = "Olegverso: parar os sons"
 for slot = 1, ns.SLOTS do
   _G["BINDING_NAME_OLEGVERSO_SLOT_" .. slot] = "Olegverso: favorito " .. slot
@@ -443,9 +469,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
   if event == "ADDON_LOADED" then
     if ... ~= ADDON_NAME then return end
     self:UnregisterEvent("ADDON_LOADED")
-    OlegversoDB = OlegversoDB or {}
+    OlegversoDB = OlegversoDB or { seenNews = ns.NEWS.version } -- quem instala agora não tem novidade a ver
     db = OlegversoDB
-    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, minimap = { minimapPos = 195 }, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
+    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db
@@ -467,10 +493,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
   elseif event == "CHAT_MSG_ADDON" then
     ns.Receive(...)
   elseif event == "PLAYER_LOGIN" then
+    if db.padShown then ns.ShowPad(true) end
     C_Timer.After(8, function() -- a guilda e o chat demoram um pouco a ficar prontos
       ChatOutdated()
       SayVersions("GROUP")
       SayVersions("GUILD")
+      if db.seenNews ~= ns.NEWS.version then ns.ShowNews() end
     end)
   elseif event == "GROUP_JOINED" then
     C_Timer.After(3, function() SayVersions("GROUP") end)

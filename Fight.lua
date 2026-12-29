@@ -59,12 +59,10 @@ local function Announce(damage, heal, isBoss)
   end
   if #refs == 0 then return end
   local target = isBoss and ns.db.fightShare and "GROUP" or nil
-  if not isBoss or damage.mine then return ns.PlayQueue(refs, target) end
+  local function Play() ns.WhenFree(function() ns.PlayQueue(refs, target) end) end
+  if not isBoss or damage.mine then return Play() end
   -- Só a cura é minha: o top de dano pode mandar o som dele agora, então espero ele chegar e acabar.
-  C_Timer.After(2, function()
-    local current = ns.current
-    C_Timer.After(current and current.from and math.max(current.ends - GetTime(), 0) or 0, function() ns.PlayQueue(refs, target) end)
-  end)
+  C_Timer.After(2, Play)
 end
 
 local function Finish()

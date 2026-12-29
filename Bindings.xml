@@ -2,6 +2,9 @@
 	<Binding name="OLEGVERSO_TOGGLE" category="ADDONS">
 		Olegverso_Toggle()
 	</Binding>
+	<Binding name="OLEGVERSO_PAD" category="ADDONS">
+		Olegverso.TogglePad()
+	</Binding>
 	<Binding name="OLEGVERSO_STOP" category="ADDONS">
 		Olegverso.StopAll()
 	</Binding>
@@ -34,5 +37,95 @@
 	</Binding>
 	<Binding name="OLEGVERSO_SLOT_10" category="ADDONS">
 		Olegverso.PlaySlot(10)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_11" category="ADDONS">
+		Olegverso.PlaySlot(11)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_12" category="ADDONS">
+		Olegverso.PlaySlot(12)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_13" category="ADDONS">
+		Olegverso.PlaySlot(13)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_14" category="ADDONS">
+		Olegverso.PlaySlot(14)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_15" category="ADDONS">
+		Olegverso.PlaySlot(15)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_16" category="ADDONS">
+		Olegverso.PlaySlot(16)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_17" category="ADDONS">
+		Olegverso.PlaySlot(17)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_18" category="ADDONS">
+		Olegverso.PlaySlot(18)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_19" category="ADDONS">
+		Olegverso.PlaySlot(19)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_20" category="ADDONS">
+		Olegverso.PlaySlot(20)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_21" category="ADDONS">
+		Olegverso.PlaySlot(21)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_22" category="ADDONS">
+		Olegverso.PlaySlot(22)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_23" category="ADDONS">
+		Olegverso.PlaySlot(23)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_24" category="ADDONS">
+		Olegverso.PlaySlot(24)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_25" category="ADDONS">
+		Olegverso.PlaySlot(25)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_26" category="ADDONS">
+		Olegverso.PlaySlot(26)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_27" category="ADDONS">
+		Olegverso.PlaySlot(27)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_28" category="ADDONS">
+		Olegverso.PlaySlot(28)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_29" category="ADDONS">
+		Olegverso.PlaySlot(29)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_30" category="ADDONS">
+		Olegverso.PlaySlot(30)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_31" category="ADDONS">
+		Olegverso.PlaySlot(31)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_32" category="ADDONS">
+		Olegverso.PlaySlot(32)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_33" category="ADDONS">
+		Olegverso.PlaySlot(33)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_34" category="ADDONS">
+		Olegverso.PlaySlot(34)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_35" category="ADDONS">
+		Olegverso.PlaySlot(35)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_36" category="ADDONS">
+		Olegverso.PlaySlot(36)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_37" category="ADDONS">
+		Olegverso.PlaySlot(37)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_38" category="ADDONS">
+		Olegverso.PlaySlot(38)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_39" category="ADDONS">
+		Olegverso.PlaySlot(39)
+	</Binding>
+	<Binding name="OLEGVERSO_SLOT_40" category="ADDONS">
+		Olegverso.PlaySlot(40)
 	</Binding>
 </Bindings>

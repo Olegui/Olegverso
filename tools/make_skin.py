@@ -10,14 +10,15 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOp
 
 ROOT = Path(__file__).parent.parent
 UNIT = 2496 / 900  # pixels da arte por unidade da janela
-WIDTH, HEIGHT = 836, 586  # tamanho da janela, em unidades
+WIDTH, HEIGHT = 836, 530  # tamanho da janela, em unidades
 ONLINE = (270, 336)  # tamanho da janela de quem está online
+NEWS = (420, 420)  # e da janela de novidades
 SHARP = 2  # pixels de textura por unidade nas peças
 
 # nome: x, y, w, h no molde de peças, em unidades de 600 x 400
 PIECES = {
     "pad": (25, 150, 144, 28), "padOn": (190, 150, 144, 28), "tab": (25, 150, 144, 28), "tabOn": (190, 150, 144, 28),
-    "key": (345, 40, 72, 50), "keyOn": (440, 40, 72, 50), "thumb": (470, 226, 10, 60),
+    "thumb": (470, 226, 10, 60),
     "check": (360, 244, 24, 24), "checkOn": (410, 244, 24, 24),
     "drop": (365, 149, 190, 30), "button": (25, 240, 72, 32), "buttonOn": (117, 240, 72, 32),
     "buttonRed": (209, 240, 72, 32), "disc": (305, 242, 28, 28),
@@ -147,8 +148,8 @@ def window():
     face = Image.composite(face, ImageEnhance.Brightness(face).enhance(0.3), shade.filter(ImageFilter.GaussianBlur(4)))  # sombra do aro
     art.paste(face, (169, 169), hole)
     put((143, 144, 326, 327), 25, 22, "round")  # o medalhão
-    put((347, 170, 971, 298), 99, 32, "cut", 20)  # a placa do nome
-    put((154, 1467, 2340, 1533), 326, 516, "cut", 16, (373, 30, 24))  # a barra do som
+    put((347, 170, 971, 298), 99, 32, "cut", 20, (165, 46, 56))  # a placa do nome
+    put((154, 1467, 2340, 1533), 326, 460, "cut", 16, (373, 30, 24))  # a barra do som
 
     out = canvas.resize((round(canvas.width * 1020 / canvas.height), 1020), Image.LANCZOS)
     texture = Image.new("RGBA", (2048, 1024))
@@ -160,31 +161,43 @@ def window():
     return f"{{ w = {WIDTH}, h = {HEIGHT}, right = {out.width / 2048:.5f}, bottom = {1020 / 1024:.5f} }}"
 
 
-def online():
-    """A janela pequena, com a lista de quem está com o addon ligado."""
-    _, canvas, put = frame(*ONLINE)
-    put((632, 340, 2343, 1251), 17, 54, "cut", 12, (ONLINE[0] - 34, ONLINE[1] - 96, 70))
-    out = canvas.resize((508, round(canvas.height * 508 / canvas.width)), Image.LANCZOS)
-    texture = Image.new("RGBA", (512, 1024))
+def small(name, size, wide):
+    """Uma janela menor, com título em cima e um painel. wide: largura da textura."""
+    _, canvas, put = frame(*size)
+    put((632, 340, 2343, 1251), 17, 54, "cut", 12, (size[0] - 34, size[1] - 96, 70))
+    out = canvas.resize((wide - 4, round(canvas.height * (wide - 4) / canvas.width)), Image.LANCZOS)
+    texture = Image.new("RGBA", (wide, 1024))
     texture.paste(out, (0, 0))
-    save(texture, "Online.tga")
-    return f"{{ w = {ONLINE[0]}, h = {ONLINE[1]}, right = {508 / 512:.5f}, bottom = {out.height / 1024:.5f} }}"
+    save(texture, name)
+    return f"{{ w = {size[0]}, h = {size[1]}, right = {(wide - 4) / wide:.5f}, bottom = {out.height / 1024:.5f} }}"
 
 
-def sign(disc, stone, plus):
-    """O disco do fechar com - ou + no lugar do X."""
+# Traços dos sinais, a partir do centro do disco. popout: seta saindo da janela; dock: seta voltando para ela.
+BOX = [(-4, -9), (-11, -9), (-11, 11), (9, 11), (9, 4)]
+SIGNS = {
+    "minus": [[(-11, 0), (11, 0)]],
+    "plus": [[(-11, 0), (11, 0)], [(0, -11), (0, 11)]],
+    "popout": [BOX, [(-2, 2), (11, -11)], [(2, -11), (11, -11), (11, -2)]],
+    "dock": [BOX, [(11, -11), (-2, 2)], [(-2, -7), (-2, 2), (7, 2)]],
+}
+
+
+def sign(disc, stone, name):
+    """O disco do fechar com outro sinal no lugar do X."""
     big, w, h = 4, *disc.size
     out, hole = disc.copy(), Image.new("L", (w * big, h * big))
     ImageDraw.Draw(hole).ellipse([v * big for v in (11, 11, w - 11, h - 11)], 255)
     face = stone.convert("RGB").crop((40, 16, stone.width - 40, stone.height - 18)).resize(disc.size, Image.LANCZOS)
     out.paste(ImageEnhance.Brightness(face).enhance(0.8), (0, 0), hole.resize(disc.size, Image.LANCZOS))
     mark = Image.new("RGBA", (w * big, h * big))
-    draw, long, thick = ImageDraw.Draw(mark), 13, 4
+    draw, thick = ImageDraw.Draw(mark), 4 if name in ("minus", "plus") else 2
     for grow, down, color in ((2, 1, (22, 17, 14, 255)), (0, 0, (214, 178, 122, 255))):  # contorno escuro, depois o bronze
-        bars = [(long, thick), (thick, long)] if plus else [(long, thick)]
-        for x, y in bars:
-            box = (w / 2 - x - grow, h / 2 - y - grow + down, w / 2 + x + grow, h / 2 + y + grow + down)
-            draw.rounded_rectangle([v * big for v in box], 2 * big, color)
+        for line in SIGNS[name]:
+            points = [((w / 2 + x) * big, (h / 2 + y + down) * big) for x, y in line]
+            radius = (thick + grow) * big
+            draw.line(points, color, round(2 * radius))
+            for x, y in points:
+                draw.ellipse((x - radius, y - radius, x + radius, y + radius), color)
     out.alpha_composite(mark.resize(disc.size, Image.LANCZOS))
     return out
 
@@ -235,8 +248,8 @@ def pieces():
     rail.paste(half, (0, 0))
     rail.paste(ImageOps.mirror(half), (100, 0))
     made["rail"] = rail
-    for name in ("minus", "plus"):
-        made[name] = sign(made["close"], made["button"], name == "plus")
+    for name in SIGNS:
+        made[name] = sign(made["close"], made["button"], name)
     face = made["tabOn"].convert("RGB")
     face = face.crop((24, 14, face.width - 24, face.height - 14)).resize((512, 32), Image.LANCZOS)
     save(ImageEnhance.Brightness(face).enhance(0.55).convert("RGBA"), "Fill.tga")
@@ -252,13 +265,14 @@ def pieces():
     return lines
 
 
-big, small, rows = window(), online(), pieces()
+big, people, news, rows = window(), small("Online.tga", ONLINE, 512), small("News.tga", NEWS, 1024), pieces()
 (ROOT / "Art.lua").write_text("\n".join([
     "-- Gerado por tools/make_skin.py. Não edite.",
     "local _, ns = ...",
     f"ns.WINDOW = {big}",
-    f"ns.ONLINE = {small}",
+    f"ns.ONLINE = {people}",
+    f"ns.NEWS_WINDOW = {news}",
     "-- nome = { x, y, largura, altura, ponta esquerda, ponta direita }, em pixels de Pieces.tga (1024 x 512)",
     "ns.PIECES = {", *rows, "}", "",
 ]), encoding="utf-8", newline="\n")
-print(big, small, *rows, sep="\n")
+print(big, people, news, *rows, sep="\n")

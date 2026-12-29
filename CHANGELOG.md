@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- Soundpad: os seus favoritos numa janela pequena, para deixar na tela. O botão ao lado do fechar troca a janela pelo soundpad, e o soundpad tem um que faz o contrário. Arraste para mudar de lugar e puxe o canto para mudar o tamanho; os botões se ajustam. Ele lembra o lugar e, se estava aberto, volta na próxima vez que você entrar. Nas configurações, escolha a opacidade com o mouse fora e se ela vai a 100% com o mouse em cima.
+- Até 40 favoritos, no lugar de 10, cada um com a sua tecla. Eles ficam só no soundpad: a linha de baixo da janela saiu. Para adicionar, clique com o botão direito em um áudio e marque Favorito.
+- Sons automáticos (mana, nível, morte, top da luta e os outros) não cortam mais o áudio que outra pessoa mandou: esperam ele acabar.
+- Corrigido: a mana baixa do healer não ia para o grupo quando ele foi montado sem definir as funções. Agora, sem função definida, vale para sacerdote, druida, paladino e xamã.
+- Janela de novidades: aparece uma vez ao entrar no jogo depois de atualizar. Para ver de novo, `/ov novidades`.
+- Quando a mana baixa toca só para você, a parte de baixo da janela diz o motivo.
+
 ## 1.2.2
 
 - Sons automáticos: só a mana baixa do healer, em masmorra, ainda pode tocar para o grupo. Morte, nível, combate, convite e vida baixa tocam só para você, mesmo que "Para o grupo" estivesse marcado. As opções de fim da luta não mudaram.
