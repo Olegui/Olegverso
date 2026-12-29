@@ -29,6 +29,7 @@ ns.TRIGGERS = {
 
 ns.sounds = {} -- "pacote/som" -> som
 ns.list = {} -- os mesmos sons, na ordem dos pacotes
+ns.packs = {} -- { id, name, count }, na mesma ordem
 -- ns.current: o som que toca agora, para a janela: { ref, from (nil = eu), ends, file }
 ns.heard = {} -- quem já tocou algo nesta sessão, para poder silenciar
 
@@ -63,9 +64,10 @@ Olegverso = {}
 -- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos }, ... }; quiet: tem os arquivos "_baixo".
 function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
   names[path:match("AddOns\\([^\\]+)")] = packName
+  ns.packs[#ns.packs + 1] = { id = packId, name = packName, count = #sounds }
   for _, row in ipairs(sounds) do
     local sound = {
-      ref = packId .. "/" .. row[1], id = row[1], pack = packName,
+      ref = packId .. "/" .. row[1], id = row[1], packId = packId, pack = packName,
       group = row[2], title = row[3], seconds = row[4], file = path .. row[1] .. ".ogg", quiet = quiet,
     }
     ns.sounds[sound.ref] = sound
@@ -471,7 +473,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     self:UnregisterEvent("ADDON_LOADED")
     OlegversoDB = OlegversoDB or { seenNews = ns.NEWS.version } -- quem instala agora não tem novidade a ver
     db = OlegversoDB
-    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
+    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, packIcons = {}, packNames = {}, packOrder = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db

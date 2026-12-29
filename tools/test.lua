@@ -50,7 +50,8 @@ CombatAudioAlertManager = { SetHealthPulseSoundKit = function() end }
 LowHealthFrame = { scripts = {}, HookScript = function(self, name, fn) self.scripts[name] = fn end }
 local fullscreen
 GetUIPanel = function() return fullscreen end
-StaticPopupDialogs, StaticPopup_Show = {}, function(name, ...) popup = { StaticPopupDialogs[name], ... }; assert(popup[1]) end
+StaticPopupDialogs, StaticPopup_Show = {}, function(name, ...) popup = { StaticPopupDialogs[name], ... }; assert(popup[1]); return popup[1].hasEditBox and Dialog or nil end
+strtrim = function(text) return text:match("^%s*(.-)%s*$") end
 C_SpellBook = {
   GetNumSpellBookSkillLines = function() return 1 end,
   GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 4 } end,
@@ -81,7 +82,7 @@ for name in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetFrameStrata S
   EnableKeyboard SetClampedToScreen RegisterForDrag SetJustifyH SetJustifyV SetWordWrap SetAutoFocus SetMaxLetters SetFontObject
   RegisterForClicks SetHitRectInsets RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
   StartMoving StopMovingOrSizing CreateTitle SetTexture SetTexCoord SetBlendMode SetAlpha SetVertexColor SetTextColor
-  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing]]):gmatch("%S+") do METHODS[name] = function() end end
+  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing AddMaskTexture]]):gmatch("%S+") do METHODS[name] = function() end end
 local menus, frames = {}, {}
 local function Widget(kind)
   local w = setmetatable({ kind = kind, shown = true, scripts = {}, items = {}, label = "" }, { __index = METHODS })
@@ -106,6 +107,7 @@ function METHODS:SetShown(on) if on then self:Show() else self:Hide() end end
 function METHODS:IsShown() return self.shown end
 function METHODS:SetScript(name, fn) assert(fn or name == "OnUpdate"); self.scripts[name] = fn end
 function METHODS:CreateTexture() return Widget("Texture") end
+function METHODS:CreateMaskTexture() return Widget("Mask") end
 function METHODS:CreateFontString() return Widget("FontString") end
 local function Item(self, text, a, b)
   assert(type(text) == "string")
@@ -137,6 +139,7 @@ function METHODS:GetCenter() return 300, 400 end
 function METHODS:SetScale(scale) self.scale = scale end
 function METHODS:GetScale() return self.scale or 1 end
 function METHODS:GetLeft() return 100 / self:GetScale() end
+function METHODS:GetEffectiveScale() return self:GetScale() end
 function METHODS:GetTop() return 900 / self:GetScale() end
 local cursor = { 900, 200 }
 UIParent = { GetHeight = function() return 1000 end, GetEffectiveScale = function() return 1 end }
@@ -563,10 +566,10 @@ grip.scripts.OnMouseUp(grip); assert(math.abs(db.scale - 1.2) < 0.001 and not gr
 grip.scripts.OnMouseDown(grip, "LeftButton"); cursor = { 9000, -9000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == math.min(1.6, 1000 / ns.WINDOW.h))
 cursor = { 0, 2000 }; grip.scripts.OnUpdate(grip); assert(OlegversoFrame:GetScale() == 0.6); grip.scripts.OnHide(grip); assert(db.scale == 0.6)
 grip.scripts.OnMouseDown(grip, "RightButton"); assert(OlegversoFrame:GetScale() == 1 and db.scale == 1 and not grip.scripts.OnUpdate)
--- Fechar volta ao começo: tela de sons, todos, sem busca.
+-- Fechar volta à tela de sons, sem busca, com a mesma pessoa.
 Click(Named(group, true)); Search("babuino"); Click(configTab); assert(configTab.lit)
 SlashCmdList.OLEGVERSO(""); assert(not OlegversoFrame:IsShown() and soundsTab.lit)
-assert(OlegversoSearch.label == "" and Named("Todos", true).lit and first.sound == top)
+assert(OlegversoSearch.label == "" and Named(group, true).lit and first.sound == top and db.person == group and not OlegversoFrame.rail)
 
 -- Mini janela: aparece para quem recebe, para só aqui, some sozinha, guarda o lugar e pode ser desligada.
 local mini; for _, w in ipairs(frames) do if w.name and w.stop then mini = w end end
@@ -688,4 +691,58 @@ SlashCmdList.OLEGVERSO("novidades"); assert(OlegversoNews.shown); OlegversoNews:
 local xml = io.open("Bindings.xml"):read("*a")
 for name in xml:gmatch('name="([^"]+)"') do assert(_G["BINDING_NAME_" .. name], name) end
 for slot = 1, ns.SLOTS do assert(xml:find("PlaySlot(" .. slot .. ")", 1, true)) end
-print_("ok: " .. #ns.list .. " sons")
+-- Dois pacotes: a coluna separa um do outro, junta a mesma pessoa em "todos", guarda a escolha e aceita ícone.
+local total = #ns.list
+Olegverso.RegisterPack("outro", "Óutro", "Interface\\AddOns\\Olegverso_outro\\Sounds\\", {
+  { "boba-nova", "Boba", "Nova", 1 }, { "zeca-um", "Zeca", "Um", 1 }, { "solto", "Outros", "Solto", 1 } }, true)
+local function Reopen() -- como entrar no jogo de novo
+  for i = #frames, 1, -1 do frames[i] = nil end
+  assert(loadfile("Window.lua"))("Olegverso", ns); SlashCmdList.OLEGVERSO(""); return OlegversoFrame.rail.buttons
+end
+local function Ref() local count, one = Pads(); return count, one and one.sound.ref end
+db.person, db.packId = nil, "sumiu"
+local rail = Reopen(); assert(rail[1].ring.shown and rail[1].layers.shown and rail[2].text.label == "C" and rail[3].text.label == "Ó" and not rail[4].shown)
+assert(Named("Todos", true).note.label == tostring(total + 3) and Named("Boba", true).note.label == "6" and Written("Desenvolvido por Oleg  •  |cffffd159assantech.com.br|r"))
+Click(rail[3]); assert(rail[3].ring.shown and not rail[1].ring.shown and db.packId == "outro" and Named("Todos", true).note.label == "3" and Pads() == 3)
+Search("cerebro"); assert(Pads() == 0 and Written("Nenhum áudio com esse nome neste pacote.")); Search("")
+Click(Named("Zeca", true)); assert(select(2, Ref()) == "outro/zeca-um" and Pads() == 1)
+rail = Reopen(); assert(rail[3].ring.shown and Named("Zeca", true).lit and Pads() == 1) -- a escolha voltou
+Click(rail[2]); assert(db.person == nil and Named("Todos", true).note.label == tostring(total))
+bars = {}; for _, w in ipairs(frames) do if w.kind == "Slider" then bars[#bars + 1] = w end end
+bars[1]:SetValue(99); Click(Named("Zoé", true)); SlashCmdList.OLEGVERSO(""); SlashCmdList.OLEGVERSO(""); assert(Named("Zoé", true).lit) -- a escolhida fica à vista
+for _, pad in ipairs(frames) do if pad.sound and pad.shown then assert(pad.x + pad.w <= bars[2].x and pad.text.x + pad.text.w <= pad.w) end end
+-- Ícone: escolhe na grade, fica salvo e pode ser tirado.
+GetMacroIcons = function(list) for id = 1, 100 do list[#list + 1] = id end end
+Click(rail[3], "RightButton"); assert(not menus.context.items["Tirar o ícone"]); menus.context.items["Escolher ícone"].pick()
+assert(OlegversoIcons.shown and OlegversoIcons.title.label == "Ícone: Óutro" and OlegversoIcons.cells[1].icon == "INV_Misc_Horn_01")
+OlegversoIcons.bar:SetValue(99); local last; for _, cell in ipairs(OlegversoIcons.cells) do if cell.shown then last = cell end end; assert(last.icon == 100)
+Click(last); assert(db.packIcons.outro == 100 and not OlegversoIcons.shown and rail[3].icon.shown and rail[3].text.label == "" and not rail[3].ring.shown)
+rail = Reopen(); assert(rail[3].icon.shown); Click(rail[3], "RightButton"); menus.context.items["Tirar o ícone"].pick(); assert(not rail[3].icon.shown and rail[3].text.label == "Ó")
+-- Renomear um pacote: só na tela. O que fica salvo e as versões usam o id e o nome do pacote.
+do
+  local text; local field = { SetText = function(_, value) text = value end, GetText = function() return text end, HighlightText = function() end }
+  Dialog = { editBox = field, Hide = function(self) self.hidden = true end }; field.GetParent = function() return Dialog end
+  local tip; GameTooltip.SetText = function(_, value) tip = value end
+  Click(rail[1], "RightButton"); assert(not menus.context.items.Renomear and menus.context.items["Escolher ícone"])
+  Click(rail[3], "RightButton"); assert(not menus.context.items["Voltar ao nome original"])
+  menus.context.items.Renomear.pick(); assert(popup[2] == "Óutro" and text == "Óutro")
+  text = " |Raid  "; popup[1].OnAccept(Dialog, popup[4]); rail[3].scripts.OnEnter(rail[3]); assert(db.packNames.outro == "Raid" and tip == "Raid" and rail[3].text.label == "R")
+  Click(rail[3]); assert(db.packId == "outro" and Pads() == 3)
+  rail = Reopen(); assert(rail[3].text.label == "R" and rail[3].ring.shown) -- continua ao voltar
+  Click(rail[3], "RightButton"); menus.context.items.Renomear.pick(); text = "Zum"; popup[1].EditBoxOnEnterPressed(field, popup[4]); assert(Dialog.hidden and db.packNames.outro == "Zum")
+  Click(rail[3], "RightButton"); menus.context.items["Voltar ao nome original"].pick(); assert(next(db.packNames) == nil and rail[3].text.label == "Ó")
+end
+-- Arrastar muda a ordem na hora, salva ao soltar ou fechar, e "Todos os pacotes" não sai de cima.
+do
+  Olegverso.RegisterPack("terceiro", "Três", "Interface\\AddOns\\Olegverso_terceiro\\Sounds\\", { { "tres", "Outros", "Tres", 1 } }, true)
+  rail = Reopen()
+  local function Order() local s = ""; for i = 1, 4 do s = s .. (rail[i].pack.id or "*"):sub(1, 1) end; return s end
+  local function Drag(from, y) rail[from].scripts.OnDragStart(rail[from]); cursor = { 0, 900 - y }; local f = OlegversoFrame.rail.scripts.OnUpdate; if f then f(OlegversoFrame.rail) end end
+  assert(Order() == "*cot"); Drag(4, 50); assert(Order() == "*tco" and rail[2]:GetAlpha() < 1 and #db.packOrder == 0)
+  rail[4].scripts.OnDragStop(rail[4]); assert(table.concat(db.packOrder, " ") == "terceiro contrato outro" and rail[2]:GetAlpha() == 1 and not OlegversoFrame.rail.scripts.OnUpdate)
+  Drag(1, 100); assert(Order() == "*tco"); Drag(2, -500); assert(Order() == "*tco"); Drag(2, 9999); assert(Order() == "*cot")
+  OlegversoFrame.rail.scripts.OnHide(OlegversoFrame.rail); assert(db.packOrder[3] == "terceiro") -- fechou no meio
+  Click(rail[4]); assert(db.packId == "terceiro" and rail[4].ring.shown); db.packOrder = { "terceiro", "sumiu", "outro" }
+  rail = Reopen(); assert(Order() == "*toc" and rail[2].ring.shown) -- o que não está na ordem salva vai para o fim
+end
+print_("ok: " .. total .. " sons")

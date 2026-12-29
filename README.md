@@ -14,6 +14,7 @@ The addon has no sounds of its own: it needs a **sound pack**, which is a separa
 
 - **Group or guild:** choose who hears you. Shift-click plays a sound only for you.
 - **By person:** sounds are listed by who is speaking, with a search that ignores accents. A playing sound lights up.
+- **More than one sound pack:** a column of icons separates them. Right-click an icon to change it or rename the pack, only for you, and drag it to change the order. The window reopens where you left it.
 - **One sound at a time:** a new sound cuts the previous one. Stop also ends, for those who received it, the sound you sent.
 - **Automatic sounds:** death, level up, combat, group invite, mana below a limit you choose, and health below 35%.
 - **Soundpad:** up to 40 favorites in a small window that you can move, resize and fade when the mouse leaves it. Open it with the button next to close. Right-click a favorite to give it a key.
@@ -43,6 +44,7 @@ O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é
 
 - **Grupo ou guilda:** escolha quem ouve. Shift + clique toca só para você.
 - **Por pessoa:** os áudios são separados por quem fala, com busca que ignora acentos. O que está tocando acende.
+- **Mais de um pacote de áudios:** uma coluna de ícones separa cada um. Clique com o botão direito para trocar o ícone ou renomear o pacote, só na sua tela, e arraste para mudar a ordem. A janela abre onde você parou.
 - **Um áudio por vez:** o novo corta o anterior. O Parar também interrompe, em quem recebeu, o áudio que você mandou.
 - **Sons automáticos:** morte, nível, combate, convite, e mana abaixo do limite que você escolher, ou vida abaixo de 35%.
 - **Soundpad:** até 40 favoritos numa janela pequena, que você move, redimensiona e deixa mais transparente quando o mouse sai de cima. Abra pelo botão ao lado do fechar. Clique com o botão direito em um favorito para definir a tecla.

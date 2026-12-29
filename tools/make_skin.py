@@ -179,6 +179,8 @@ SIGNS = {
     "plus": [[(-11, 0), (11, 0)], [(0, -11), (0, 11)]],
     "popout": [BOX, [(-2, 2), (11, -11)], [(2, -11), (11, -11), (11, -2)]],
     "dock": [BOX, [(11, -11), (-2, 2)], [(-2, -7), (-2, 2), (7, 2)]],
+    "blank": [],
+    "layers": [[(0, -12), (12, -5), (0, 2), (-12, -5), (0, -12)], [(-12, 1), (0, 8), (12, 1)], [(-12, 7), (0, 14), (12, 7)]],
 }
 
 
@@ -200,6 +202,16 @@ def sign(disc, stone, name):
                 draw.ellipse((x - radius, y - radius, x + radius, y + radius), color)
     out.alpha_composite(mark.resize(disc.size, Image.LANCZOS))
     return out
+
+
+def ring(size):
+    """Aro dourado, para o pacote escolhido."""
+    big, w, h = 4, *size
+    out = Image.new("RGBA", (w * big, h * big))
+    draw = ImageDraw.Draw(out)
+    for edge, thick, color in ((0, 7, (22, 17, 14, 255)), (1, 5, (240, 181, 74, 255))):
+        draw.ellipse([v * big for v in (edge, edge, w - edge, h - edge)], None, color, thick * big)
+    return out.resize(size, Image.LANCZOS)
 
 
 def smooth(piece, top, bottom):
@@ -250,6 +262,7 @@ def pieces():
     made["rail"] = rail
     for name in SIGNS:
         made[name] = sign(made["close"], made["button"], name)
+    made["ring"] = ring(made["close"].size)
     face = made["tabOn"].convert("RGB")
     face = face.crop((24, 14, face.width - 24, face.height - 14)).resize((512, 32), Image.LANCZOS)
     save(ImageEnhance.Brightness(face).enhance(0.55).convert("RGBA"), "Fill.tga")

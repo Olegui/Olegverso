@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3
+
+- Com mais de um pacote instalado, uma coluna de ícones separa os áudios de cada um. O primeiro ícone junta todos.
+- Botão direito em um ícone para trocá-lo ou renomear o pacote, só na sua tela. Arraste para mudar a ordem.
+- A janela abre no pacote e no grupo em que você parou, mesmo depois de sair do jogo.
+- Em todos os pacotes, quem está em mais de um aparece uma vez só na lista.
+- Créditos no rodapé da janela.
+
 ## 1.3.2
 
 - Soundpad: seletor de quem ouve (Só eu, Grupo ou Guilda), que acompanha o da janela.

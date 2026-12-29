@@ -8,14 +8,17 @@ local TAB, PAD = { off = "tab", on = "tabOn" }, { off = "pad", on = "padOn" }
 local SMALL, RED, CLOSE = { off = "button", on = "buttonOn" }, { off = "buttonRed" }, { off = "close" }
 local MINUS, PLUS = { off = "minus" }, { off = "plus" }
 local POPOUT, DOCK = { off = "popout" }, { off = "dock" } -- da janela para o soundpad, e de volta
+local BLANK = { off = "blank" } -- o disco liso dos pacotes
 local CHECK = { off = "check", on = "checkOn" }
 
 local ALL = "Todos"
 local LEFT, TOP, WIDTH, HEIGHT = 34, 110, 768, 334 -- o painel do meio
+local RAIL_ROWS, RAIL_WIDTH, RAIL_STEP = 8, 44, 37.4 -- a coluna dos pacotes
 local PEOPLE_ROWS, PAD_COLUMNS, PAD_ROWS = 10, 2, 5
 local TARGETS = { { "SELF", "Só eu" }, { "GROUP", "Grupo" }, { "GUILD", "Guilda" } }
 local MIN_SCALE, MAX_SCALE = 0.6, 1.6
 local TOAST_FADE = 0.25 -- segundos para a mini janela aparecer ou sumir
+local AUTHOR, SITE = "Oleg", "assantech.com.br"
 local GAPS = { 2, 3, 5, 10, 20, 30 }
 
 local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 210, 144 -- soundpad: tamanho inicial e o menor
@@ -664,6 +667,234 @@ local function BuildTargets(page)
   end
 end
 
+-- Uma janela no papel das novidades, com título, fechar e um miolo que rola.
+local function Paper(name, step)
+  local art = ns.NEWS_WINDOW
+  local paper = CreateFrame("Frame", name, UIParent)
+  paper:Hide()
+  paper:SetSize(art.w, art.h)
+  paper:SetPoint("CENTER")
+  paper:SetFrameStrata("DIALOG")
+  paper:SetMovable(true)
+  paper:EnableMouse(true)
+  paper:SetClampedToScreen(true)
+  paper:RegisterForDrag("LeftButton")
+  paper:SetScript("OnDragStart", paper.StartMoving)
+  paper:SetScript("OnDragStop", paper.StopMovingOrSizing)
+  tinsert(UISpecialFrames, name)
+  local back = paper:CreateTexture(nil, "BACKGROUND")
+  back:SetTexture(ART .. "News.tga")
+  back:SetTexCoord(0, art.right, 0, art.bottom)
+  back:SetAllPoints()
+  paper.title = Text(paper, "GameFontNormalLarge", 28, 18, 320, 30)
+  paper.title:SetWordWrap(false)
+  paper.title:SetTextColor(unpack(GOLD))
+  local close = Button(paper, CLOSE, art.w - 49, 18, 30, 30)
+  close:SetScript("OnClick", function() paper:Hide() end)
+  Tip(close, function() GameTooltip:SetText("Fechar") end)
+  paper.tray = CreateFrame("Frame", nil, paper)
+  Place(paper.tray, 34, 70, art.w - 64, art.h - 128)
+  paper.bar = Scroll(paper.tray, art.w - 73, art.h - 128, step, function() paper.Draw() end)
+  return paper
+end
+
+-- Ícones dos pacotes: primeiro estes, que combinam com áudio e existem em qualquer versão do jogo; depois os das macros.
+local ICONS = { "INV_Misc_Horn_01", "INV_Misc_Horn_02", "INV_Misc_Bell_01", "INV_Misc_Drum_01", "Ability_Warrior_BattleShout", "Ability_Warrior_WarCry", "Spell_Holy_Silence",
+  "INV_Misc_Head_Dragon_01", "INV_Misc_Head_Murloc_01", "INV_Misc_Bone_HumanSkull_01", "INV_Misc_Coin_01", "INV_Misc_Food_15", "INV_Drink_05", "INV_Misc_Gem_Diamond_01",
+  "INV_Misc_Map_01", "INV_Misc_Book_09", "INV_Misc_PocketWatch_01", "INV_Misc_Bomb_08", "INV_Shield_04", "INV_Sword_04", "INV_Potion_51",
+  "Spell_Holy_HolyBolt", "Spell_Fire_FireBolt02", "Spell_Frost_FrostBolt02", "Spell_Nature_Lightning", "Spell_Shadow_DeathCoil", "Spell_Nature_Polymorph", "Ability_Stealth",
+  "Ability_Hunter_BeastCall", "Ability_Mount_RidingHorse", "Ability_Druid_CatForm", "Ability_Racial_BearForm", "INV_Misc_Bandage_12", "INV_Misc_Key_03", "INV_Misc_Gift_01" }
+local ICON_COLUMNS, ICON_ROWS = 7, 6
+
+local function SetIcon(texture, icon)
+  texture:SetTexture(type(icon) == "string" and "Interface\\Icons\\" .. icon or icon)
+  texture:SetTexCoord(0.07, 0.93, 0.07, 0.93) -- sem a borda do ícone
+end
+
+local picker
+local function PickIcon(name, onPick)
+  if not picker then
+    picker = Paper("OlegversoIcons", 1)
+    local list, cells = { unpack(ICONS) }, {}
+    for _, source in ipairs({ GetMacroIcons or false, GetMacroItemIcons or false }) do
+      if source then source(list) end -- põe os dele no fim da lista
+    end
+    function picker.Draw()
+      for index, cell in ipairs(cells) do
+        local icon = list[index + picker.bar:Offset() * ICON_COLUMNS]
+        cell.icon = icon
+        cell:SetShown(icon ~= nil)
+        if icon then SetIcon(cell.texture, icon) end
+      end
+    end
+    for index = 1, ICON_COLUMNS * ICON_ROWS do
+      local cell = CreateFrame("Button", nil, picker.tray)
+      Place(cell, (index - 1) % ICON_COLUMNS * 48, math.floor((index - 1) / ICON_COLUMNS) * 48, 42, 42)
+      cell.texture = cell:CreateTexture(nil, "ARTWORK")
+      cell.texture:SetAllPoints()
+      local glow = cell:CreateTexture(nil, "HIGHLIGHT") -- quadrado como o ícone
+      glow:SetColorTexture(1, 0.82, 0.35, 0.3)
+      glow:SetAllPoints()
+      cell:SetScript("OnClick", function(self)
+        picker.onPick(self.icon)
+        picker:Hide()
+      end)
+      cells[index] = cell
+    end
+    picker.cells = cells
+    picker.bar:SetHidden(math.ceil(#list / ICON_COLUMNS) - ICON_ROWS)
+  end
+  picker.onPick = onPick
+  picker.title:SetText("Ícone: " .. name)
+  picker.bar:SetValue(0)
+  picker.Draw()
+  picker:Show()
+end
+
+-- O nome que a pessoa deu ao pacote, só na tela dela: a pasta e o nome original não mudam, e as atualizações seguem valendo.
+local function PackName(pack) return pack.id and ns.db.packNames[pack.id] or pack.name end
+
+-- O campo do aviso do jogo muda de nome conforme a versão.
+local function PopupField(dialog) return dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox or dialog.EditBox end
+
+local function RenamePack(pack, name)
+  name = strtrim((name:gsub("|", ""))) -- a barra é código de cor no texto do jogo
+  ns.db.packNames[pack.id] = name ~= "" and name ~= pack.name and name or nil
+  window.rail.Draw()
+end
+
+StaticPopupDialogs.OLEGVERSO_PACK = {
+  text = "Novo nome de \"%s\". Só muda na sua tela; vazio volta ao original.",
+  button1 = "Salvar", button2 = "Cancelar",
+  hasEditBox = true, maxLetters = 30,
+  OnAccept = function(dialog, pack) RenamePack(pack, PopupField(dialog):GetText()) end,
+  EditBoxOnEnterPressed = function(field, pack)
+    RenamePack(pack, field:GetText())
+    field:GetParent():Hide()
+  end,
+  EditBoxOnEscapePressed = function(field) field:GetParent():Hide() end,
+  timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+-- Coluna de ícones, um por pacote, antes das pessoas. O primeiro junta todos.
+local function BuildRail(page, current, onPick)
+  local icons = ns.db.packIcons
+  local rail, buttons, bar = CreateFrame("Frame", nil, page), {}, nil
+  Place(rail, LEFT, 146, RAIL_WIDTH - 2, 300)
+  local entries = { { name = "Todos os pacotes", count = #ns.list } }
+  -- Na ordem em que a pessoa deixou; um pacote novo vai para o fim.
+  local rank, dragged = {}, nil
+  for index, pack in ipairs(ns.packs) do
+    entries[#entries + 1] = pack
+    rank[pack] = #ns.db.packOrder + index
+    for place, id in ipairs(ns.db.packOrder) do
+      if id == pack.id then rank[pack] = place end
+    end
+  end
+  table.sort(entries, function(a, b) return (rank[a] or 0) < (rank[b] or 0) end) -- "Todos os pacotes" fica em cima
+
+  function rail.Draw()
+    for index, button in ipairs(buttons) do
+      local pack = entries[index + bar:Offset()]
+      button.pack = pack
+      button:SetShown(pack ~= nil)
+      if pack then
+        local icon = icons[pack.id or ALL]
+        button.icon:SetShown(icon ~= nil)
+        if icon then SetIcon(button.icon, icon) end
+        button.layers:SetShown(not icon and not pack.id)
+        button.text:SetText(not icon and pack.id and PackName(pack):match("^[%z\1-\127\194-\244][\128-\191]*"):upper() or "")
+        button.ring:SetShown(pack.id == current())
+        button:SetAlpha(pack == dragged and 0.6 or 1)
+      end
+    end
+  end
+  bar = Scroll(rail, RAIL_WIDTH - 11, 294, 1, function()
+    GameTooltip:Hide() -- o pacote debaixo do mouse mudou
+    rail.Draw()
+  end)
+
+  -- Arrastando, o ícone já troca de lugar com o que está debaixo do mouse.
+  local function Follow()
+    local _, y = GetCursorPosition()
+    local row = math.floor((rail:GetTop() - y / rail:GetEffectiveScale()) / RAIL_STEP) + 1
+    row = math.max(1, math.min(row, RAIL_ROWS)) + bar:Offset()
+    row = math.max(2, math.min(row, #entries))
+    if entries[row] == dragged then return end
+    for index, pack in ipairs(entries) do
+      if pack == dragged then table.remove(entries, index) break end
+    end
+    tinsert(entries, row, dragged)
+    GameTooltip:Hide()
+    rail.Draw()
+  end
+  local function Drop()
+    if not dragged then return end
+    dragged = nil
+    rail:SetScript("OnUpdate", nil)
+    wipe(ns.db.packOrder)
+    for index = 2, #entries do ns.db.packOrder[index - 1] = entries[index].id end
+    rail.Draw()
+  end
+  rail:SetScript("OnHide", Drop)
+
+  for index = 1, RAIL_ROWS do
+    local button = Button(rail, BLANK, 0, (index - 1) * RAIL_STEP, 32, 32)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function(self)
+      if not self.pack.id then return end
+      dragged = self.pack
+      GameTooltip:Hide()
+      rail:SetScript("OnUpdate", Follow)
+      rail.Draw()
+    end)
+    button:SetScript("OnDragStop", Drop)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    Place(button.icon, 3, 3, 26, 26)
+    local mask = button:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(button.icon)
+    button.icon:AddMaskTexture(mask)
+    button.layers = Piece(button, "ARTWORK", "layers", 32, 32)[1]
+    button.ring = Piece(button, "OVERLAY", "ring", 32, 32)[1]
+    button.text = Text(button, "GameFontHighlight", 0, 0, 32, 32, "CENTER")
+    button:SetScript("OnClick", function(self, mouse)
+      local pack = self.pack
+      if mouse ~= "RightButton" then return onPick(pack.id) end
+      MenuUtil.CreateContextMenu(self, function(_, root)
+        local key = pack.id or ALL
+        local function Set(icon)
+          icons[key] = icon
+          rail.Draw()
+        end
+        root:CreateTitle(PackName(pack))
+        if pack.id then -- "Todos os pacotes" não é um deles
+          root:CreateButton("Renomear", function()
+            local dialog = StaticPopup_Show("OLEGVERSO_PACK", pack.name, nil, pack)
+            if not dialog then return end
+            PopupField(dialog):SetText(PackName(pack))
+            PopupField(dialog):HighlightText()
+          end)
+          if ns.db.packNames[key] then root:CreateButton("Voltar ao nome original", function() RenamePack(pack, "") end) end
+        end
+        root:CreateButton("Escolher ícone", function() PickIcon(PackName(pack), Set) end)
+        if icons[key] then root:CreateButton("Tirar o ícone", function() Set(nil) end) end
+      end)
+    end)
+    Tip(button, function(self)
+      GameTooltip:SetText(PackName(self.pack))
+      GameTooltip:AddLine(self.pack.count .. " áudios", 1, 1, 1)
+      if self.pack.id then GameTooltip:AddLine("Arraste: mudar a ordem") end
+      GameTooltip:AddLine(self.pack.id and "Botão direito: renomear e trocar o ícone" or "Botão direito: trocar o ícone")
+    end)
+    buttons[index] = button
+  end
+  bar:SetHidden(#entries - RAIL_ROWS)
+  rail.buttons = buttons
+  return rail
+end
+
 local function BuildSounds()
   local page = CreateFrame("Frame", nil, window)
   page:SetAllPoints()
@@ -671,21 +902,42 @@ local function BuildSounds()
   BuildTargets(page)
 
   local tabs, pads, matches = {}, {}, {}
-  local people, seen = { { label = ALL, count = #ns.list } }, {}
-  for _, sound in ipairs(ns.list) do
-    local key = sound.pack .. ": " .. sound.group
-    if not seen[key] then
-      seen[key] = { key = key, label = sound.group, count = 0 }
-      people[#people + 1] = seen[key]
-    end
-    seen[key].count = seen[key].count + 1
+  local db, people = ns.db, {}
+  local shift = #ns.packs > 1 and RAIL_WIDTH or 0 -- com um pacote só, a coluna não teria o que escolher
+  local packId, chosen -- o pacote e a pessoa escolhidos; nil = todos
+  for _, pack in ipairs(shift > 0 and ns.packs or {}) do
+    if pack.id == db.packId then packId = pack.id end -- pode ter sido removido
   end
-  local chosen -- a pessoa escolhida; nil = todos
+
+  -- As pessoas do pacote, em ordem alfabética, com "Outros" no fim. Em todos os pacotes, a mesma pessoa aparece uma vez.
+  local function ListPeople()
+    wipe(people)
+    local seen, count = {}, 0
+    for _, sound in ipairs(ns.list) do
+      if not packId or sound.packId == packId then
+        local person = seen[sound.group]
+        if not person then
+          person = { key = sound.group, label = sound.group, count = 0 }
+          seen[sound.group] = person
+          people[#people + 1] = person
+        end
+        person.count = person.count + 1
+        count = count + 1
+      end
+    end
+    table.sort(people, function(a, b)
+      if (a.key == "Outros") ~= (b.key == "Outros") then return b.key == "Outros" end
+      return ns.Fold(a.label) < ns.Fold(b.label)
+    end)
+    tinsert(people, 1, { label = ALL, count = count })
+    return seen
+  end
+  if ListPeople()[db.person or ALL] then chosen = db.person end
 
   local peopleTray = CreateFrame("Frame", nil, page)
-  Place(peopleTray, LEFT, 146, 146, 300)
+  Place(peopleTray, LEFT + shift, 146, 146, 300)
   local soundTray = CreateFrame("Frame", nil, page)
-  Place(soundTray, 190, 146, 612, 300)
+  Place(soundTray, 190 + shift, 146, 612 - shift, 300)
   local peopleBar, padBar
 
   local function DrawPeople()
@@ -711,14 +963,14 @@ local function BuildSounds()
         pad.text:SetText(sound.title)
         local owner = (searching or not chosen) and sound.group ~= "Outros"
         pad.note:SetText(owner and sound.group or "")
-        pad.text:SetWidth(owner and 176 or 255) -- o nome da pessoa ocupa a direita
+        pad.text:SetWidth((owner and 176 or 255) - shift / 2) -- o nome da pessoa ocupa a direita
       end
     end
     window.Light()
   end
 
   peopleBar = Scroll(peopleTray, 137, 294, 3, DrawPeople)
-  padBar = Scroll(soundTray, 603, 294, 1, function()
+  padBar = Scroll(soundTray, 603 - shift, 294, 1, function()
     GameTooltip:Hide() -- o áudio debaixo do mouse mudou
     DrawPads()
   end)
@@ -730,6 +982,7 @@ local function BuildSounds()
     tab.note = Text(tab, "GameFontHighlightSmall", 96, 0, 25, 27, "RIGHT")
     tab:SetScript("OnClick", function(self)
       chosen = self.person.key
+      db.person = chosen
       window.search:SetText("")
       window.search:ClearFocus()
       page.Search()
@@ -738,17 +991,17 @@ local function BuildSounds()
   end
   for index = 1, PAD_COLUMNS * PAD_ROWS do
     local column, row = (index - 1) % PAD_COLUMNS, math.floor((index - 1) / PAD_COLUMNS)
-    local pad = Button(soundTray, PAD, column * 300, row * 59.4, 295, 57)
+    local pad = Button(soundTray, PAD, column * (300 - shift / 2), row * 59.4, 295 - shift / 2, 57)
     pad:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    pad.text = Text(pad, "GameFontHighlightMedium", 20, 0, 255, 57)
-    pad.note = Text(pad, "GameFontHighlightSmall", 200, 0, 75, 57, "RIGHT")
+    pad.text = Text(pad, "GameFontHighlightMedium", 20, 0, 255 - shift / 2, 57)
+    pad.note = Text(pad, "GameFontHighlightSmall", 200 - shift / 2, 0, 75, 57, "RIGHT")
     pad.note:SetWordWrap(false)
     pad:SetLit(false)
     pad:SetScript("OnClick", function(self, mouse) ClickSound(self, self.sound, mouse) end)
     Tip(pad, function(self) SoundTip(self.sound) end)
     pads[index] = pad
   end
-  local empty = Text(soundTray, "GameFontHighlight", 60, 120, 480, 60, "CENTER")
+  local empty = Text(soundTray, "GameFontHighlight", 60, 120, 480 - shift, 60, "CENTER")
 
   function page.Light(lit)
     for _, pad in ipairs(pads) do
@@ -765,13 +1018,13 @@ local function BuildSounds()
       if query ~= "" then
         match = sound.id:find(query, 1, true)
       else
-        match = not chosen or chosen == sound.pack .. ": " .. sound.group
+        match = not chosen or chosen == sound.group
       end
-      if match then matches[#matches + 1] = sound end
+      if match and (not packId or sound.packId == packId) then matches[#matches + 1] = sound end
     end
     peopleBar:SetHidden(#people - PEOPLE_ROWS)
     padBar:SetHidden(math.ceil(#matches / PAD_COLUMNS) - PAD_ROWS)
-    empty:SetText(#ns.list == 0 and "Nenhum pacote de áudios instalado." or "Nenhum áudio com esse nome.")
+    empty:SetText(#ns.list == 0 and "Nenhum pacote de áudios instalado." or "Nenhum áudio com esse nome" .. (packId and " neste pacote." or "."))
     empty:SetShown(#matches == 0)
     DrawPeople()
     DrawPads()
@@ -782,12 +1035,27 @@ local function BuildSounds()
     page.Refresh()
   end
 
+  -- Sem busca, com a pessoa escolhida à vista.
   function page.Reset()
-    chosen = nil
     window.search:SetText("")
     window.search:ClearFocus()
-    peopleBar:SetValue(0)
     page.Search()
+    for index, person in ipairs(people) do
+      if person.key == chosen then peopleBar:SetValue(index - PEOPLE_ROWS) end
+    end
+  end
+
+  if shift > 0 then
+    window.rail = BuildRail(page, function() return packId end, function(id)
+      if id == packId then return end
+      packId, chosen = id, nil
+      db.packId, db.person = id, nil
+      ListPeople()
+      peopleBar:SetValue(0)
+      page.Search()
+      window.rail.Draw()
+    end)
+    window.rail.Draw()
   end
   return page
 end
@@ -1259,8 +1527,11 @@ local function Build()
   BuildVolume()
   BuildGrip()
 
-  local status = Text(window, "GameFontHighlightSmall", 26, 493, 780, 16)
+  local status = Text(window, "GameFontHighlightSmall", 26, 493, 530, 16)
   status:SetWordWrap(false)
+  local credits = Text(window, "GameFontHighlightSmall", 566, 493, 240, 16, "RIGHT")
+  credits:SetText("Desenvolvido por " .. AUTHOR .. "  •  |cffffd159" .. SITE .. "|r")
+  credits:SetTextColor(unpack(DIM))
   local notice = Text(window, "GameFontNormalSmall", 566, 493, 240, 16, "RIGHT")
   notice:SetWordWrap(false)
   notice:SetTextColor(unpack(GOLD))
@@ -1268,8 +1539,8 @@ local function Build()
     local outdated = ns.Outdated()
     for index, entry in ipairs(outdated) do outdated[index] = entry.name .. " " .. entry.newest end
     notice:SetText("Atualize: " .. table.concat(outdated, ", "))
-    notice:SetShown(#outdated > 0)
-    status:SetWidth(#outdated > 0 and 530 or 780)
+    notice:SetShown(#outdated > 0) -- fica no lugar dos créditos
+    credits:SetShown(#outdated == 0)
     status:SetText(ns.status or "Shift + clique toca só para você. O botão direito abre as opções e os favoritos.")
   end
   ns.OnStatus()
@@ -1277,10 +1548,11 @@ local function Build()
   window:SetScript("OnShow", function() -- a escala da interface pode ter mudado
     Resize(ns.db.scale)
   end)
-  window:SetScript("OnHide", function() -- abre sempre no começo: a tela de sons, com todos
+  window:SetScript("OnHide", function() -- abre sempre na tela de sons, sem busca
     window.ShowConfig(false)
     sounds.Reset()
     if toast then toast.sample = nil end
+    if picker then picker:Hide() end
   end)
   local elapsed = 0
   window:SetScript("OnUpdate", function(_, delta)
@@ -1291,44 +1563,21 @@ local function Build()
     window.Light()
   end)
   window.ShowConfig(false)
+  sounds.Reset()
 end
 
 -- Novidades da versão: aparece ao entrar no jogo até ser fechada uma vez.
 local news
 local function BuildNews()
   local art = ns.NEWS_WINDOW
-  news = CreateFrame("Frame", "OlegversoNews", UIParent)
-  news:Hide()
-  news:SetSize(art.w, art.h)
-  news:SetPoint("CENTER")
-  news:SetFrameStrata("DIALOG")
-  news:SetMovable(true)
-  news:EnableMouse(true)
-  news:SetClampedToScreen(true)
-  news:RegisterForDrag("LeftButton")
-  news:SetScript("OnDragStart", news.StartMoving)
-  news:SetScript("OnDragStop", news.StopMovingOrSizing)
+  news = Paper("OlegversoNews", 30)
   news:SetScript("OnHide", function() ns.db.seenNews = ns.NEWS.version end)
-  tinsert(UISpecialFrames, "OlegversoNews")
-  local back = news:CreateTexture(nil, "BACKGROUND")
-  back:SetTexture(ART .. "News.tga")
-  back:SetTexCoord(0, art.right, 0, art.bottom)
-  back:SetAllPoints()
-  local title = Text(news, "GameFontNormalLarge", 28, 18, 320, 30)
-  title:SetText("Novidades do Olegverso " .. ns.NEWS.version)
-  title:SetTextColor(unpack(GOLD))
-  local close = Button(news, CLOSE, art.w - 49, 18, 30, 30)
-  close:SetScript("OnClick", function() news:Hide() end)
-  Tip(close, function() GameTooltip:SetText("Fechar") end)
-
-  local tray = CreateFrame("Frame", nil, news)
-  Place(tray, 34, 70, art.w - 64, art.h - 128)
-  local view = CreateFrame("ScrollFrame", nil, tray)
+  news.title:SetText("Novidades do Olegverso " .. ns.NEWS.version)
+  local view = CreateFrame("ScrollFrame", nil, news.tray)
   Place(view, 0, 0, art.w - 84, art.h - 128)
   local page = CreateFrame("Frame", nil, view)
   view:SetScrollChild(page)
-  local bar
-  bar = Scroll(tray, art.w - 73, art.h - 128, 30, function() view:SetVerticalScroll(bar:Offset()) end)
+  function news.Draw() view:SetVerticalScroll(news.bar:Offset()) end
   local y = 0
   for _, entry in ipairs(ns.NEWS) do
     local head = Text(page, "GameFontNormal", 0, y, art.w - 88, 16)
@@ -1339,7 +1588,7 @@ local function BuildNews()
     y = y + 18 + math.ceil(body:GetStringHeight()) + 12
   end
   page:SetSize(art.w - 84, y)
-  bar:SetHidden(y - 12 - (art.h - 128))
+  news.bar:SetHidden(y - 12 - (art.h - 128))
 end
 
 function ns.ShowNews()
