@@ -4,6 +4,7 @@
 
 Lê art-src/Janela.png (feita por clean_window.py), art-src/pecas-original.jpg e art-src/icone.jpg.
 """
+from math import cos, pi, sin
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
@@ -174,6 +175,7 @@ def small(name, size, wide):
 
 # Traços dos sinais, a partir do centro do disco. popout: seta saindo da janela; dock: seta voltando para ela.
 BOX = [(-4, -9), (-11, -9), (-11, 11), (9, 11), (9, 4)]
+SPIN = [(cos(step * pi / 8), sin(step * pi / 8)) for step in range(17)]
 SIGNS = {
     "minus": [[(-11, 0), (11, 0)]],
     "plus": [[(-11, 0), (11, 0)], [(0, -11), (0, 11)]],
@@ -181,6 +183,7 @@ SIGNS = {
     "dock": [BOX, [(11, -11), (-2, 2)], [(-2, -7), (-2, 2), (7, 2)]],
     "blank": [],
     "layers": [[(0, -12), (12, -5), (0, 2), (-12, -5), (0, -12)], [(-12, 1), (0, 8), (12, 1)], [(-12, 7), (0, 14), (12, 7)]],
+    "gear": [[(7 * x, 7 * y) for x, y in SPIN], *([(9 * x, 9 * y), (12 * x, 12 * y)] for x, y in SPIN[1:16:2])],
 }
 
 
@@ -212,6 +215,16 @@ def ring(size):
     for edge, thick, color in ((0, 7, (22, 17, 14, 255)), (1, 5, (240, 181, 74, 255))):
         draw.ellipse([v * big for v in (edge, edge, w - edge, h - edge)], None, color, thick * big)
     return out.resize(size, Image.LANCZOS)
+
+
+def panel(size=64, radius=12):
+    """Fundo do soundpad, com o fio de bronze na borda e os cantos arredondados. O jogo estica só o meio."""
+    big = 8
+    out = Image.new("RGBA", (size * big, size * big))
+    draw = ImageDraw.Draw(out)
+    for edge, color in ((0, (107, 66, 38, 255)), (2, (33, 22, 14, 255))):
+        draw.rounded_rectangle([edge * big, edge * big, (size - edge) * big - 1, (size - edge) * big - 1], (radius - edge) * big, color)
+    return out.resize((size, size), Image.LANCZOS)
 
 
 def smooth(piece, top, bottom):
@@ -263,6 +276,7 @@ def pieces():
     for name in SIGNS:
         made[name] = sign(made["close"], made["button"], name)
     made["ring"] = ring(made["close"].size)
+    made["panel"] = panel()
     face = made["tabOn"].convert("RGB")
     face = face.crop((24, 14, face.width - 24, face.height - 14)).resize((512, 32), Image.LANCZOS)
     save(ImageEnhance.Brightness(face).enhance(0.55).convert("RGBA"), "Fill.tga")

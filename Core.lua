@@ -69,6 +69,7 @@ function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
     local sound = {
       ref = packId .. "/" .. row[1], id = row[1], packId = packId, pack = packName,
       group = row[2], title = row[3], seconds = row[4], file = path .. row[1] .. ".ogg", quiet = quiet,
+      search = ns.Fold(row[2] .. " " .. row[3]), -- o nome na tela: o id não muda quando o áudio é renomeado
     }
     ns.sounds[sound.ref] = sound
     ns.list[#ns.list + 1] = sound

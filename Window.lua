@@ -8,6 +8,7 @@ local TAB, PAD = { off = "tab", on = "tabOn" }, { off = "pad", on = "padOn" }
 local SMALL, RED, CLOSE = { off = "button", on = "buttonOn" }, { off = "buttonRed" }, { off = "close" }
 local MINUS, PLUS = { off = "minus" }, { off = "plus" }
 local POPOUT, DOCK = { off = "popout" }, { off = "dock" } -- da janela para o soundpad, e de volta
+local GEAR = { off = "gear" }
 local BLANK = { off = "blank" } -- o disco liso dos pacotes
 local CHECK = { off = "check", on = "checkOn" }
 
@@ -21,7 +22,7 @@ local TOAST_FADE = 0.25 -- segundos para a mini janela aparecer ou sumir
 local AUTHOR, SITE = "Oleg", "assantech.com.br"
 local GAPS = { 2, 3, 5, 10, 20, 30 }
 
-local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 210, 144 -- soundpad: tamanho inicial e o menor
+local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 236, 144 -- soundpad: tamanho inicial e o menor
 local CELL_W, CELL_H = 75, 18 -- o menor espaço de um botão do soundpad; se não couberem todos, ele rola
 local PAD_FADE = 0.2 -- segundos para o soundpad mudar de opacidade
 
@@ -366,6 +367,56 @@ local function Grip(parent, explain)
   return grip
 end
 
+-- Campo de busca. left e right: a folga até as pontas da peça; a da direita tem a lupa.
+local function SearchBox(parent, name, font, label, left, right, onChange)
+  local search = CreateFrame("EditBox", name, parent)
+  local field = Piece(search, "BACKGROUND", "search", 100, 22)
+  search:SetFontObject(font)
+  search:SetTextInsets(left, right, 0, 0)
+  search:SetAutoFocus(false)
+  search:SetMaxLetters(40)
+  local hint = Text(search, font, left, 0, 10, 10)
+  hint:SetText(label)
+  hint:SetTextColor(unpack(DIM))
+  hint:SetWordWrap(false)
+  function search:Fit(w, h)
+    Fit(field, "search", w, h)
+    hint:SetSize(w - left - right, h)
+  end
+  search:SetScript("OnTextChanged", function(self)
+    hint:SetShown(self:GetText() == "")
+    onChange()
+  end)
+  local function Focus(...)
+    for _, texture in ipairs(field) do texture:SetVertexColor(...) end
+  end
+  Focus(0.8, 0.8, 0.8) -- acende enquanto se digita
+  search:SetScript("OnEditFocusGained", function() Focus(1, 1, 1) end)
+  search:SetScript("OnEditFocusLost", function() Focus(0.8, 0.8, 0.8) end)
+  search:SetScript("OnEnterPressed", search.ClearFocus)
+  search:SetScript("OnEscapePressed", function(self)
+    self:SetText("")
+    self:ClearFocus()
+  end)
+  return search
+end
+
+-- O fundo do soundpad, em nove partes: os cantos ficam redondos em qualquer tamanho. Os cantos têm 7 unidades, 14 pixels da peça.
+local function Panel(parent)
+  local p, cut = ns.PIECES.panel, { 0, 14, 50, 64 }
+  local across = { { "LEFT", 0 }, { "LEFT", 7 }, { "RIGHT", -7 }, { "RIGHT", 0 } }
+  local down = { { "TOP", 0 }, { "TOP", -7 }, { "BOTTOM", 7 }, { "BOTTOM", 0 } }
+  for i = 1, 3 do
+    for j = 1, 3 do
+      local texture = parent:CreateTexture(nil, "BACKGROUND")
+      texture:SetTexture(ART .. "Pieces.tga")
+      texture:SetTexCoord((p[1] + cut[i]) / 1024, (p[1] + cut[i + 1]) / 1024, (p[2] + cut[j]) / 512, (p[2] + cut[j + 1]) / 512)
+      texture:SetPoint("TOPLEFT", parent, down[j][1] .. across[i][1], across[i][2], down[j][2])
+      texture:SetPoint("BOTTOMRIGHT", parent, down[j + 1][1] .. across[i + 1][1], across[i + 1][2], down[j + 1][2])
+    end
+  end
+end
+
 -- Quantas colunas deixam os botões mais perto de 5 por 1, que é bom para ler o nome, em qualquer formato de janela.
 local function PadColumns(count, w, h)
   local best, columns = math.huge, 1
@@ -376,7 +427,7 @@ local function PadColumns(count, w, h)
   return columns
 end
 
--- Soundpad: os favoritos numa janela pequena, que fica na tela durante o jogo. O Esc não fecha.
+-- Soundpad: os favoritos e uma busca numa janela pequena, que fica na tela durante o jogo. O Esc não fecha.
 local function BuildPad()
   local db, at = ns.db, ns.db.padAt
   local HEAD, EDGE, GAP = 54, 6, 4 -- cada botão tem mais meio GAP em volta: a margem é de 8 em todos os lados
@@ -392,17 +443,8 @@ local function BuildPad()
   pad:SetResizeBounds(PAD_MIN_W, PAD_MIN_H)
   pad:EnableMouse(true)
   pad:RegisterForDrag("LeftButton")
-  local back = pad:CreateTexture(nil, "BACKGROUND")
-  back:SetColorTexture(0.42, 0.26, 0.15, 0.9) -- o fio de bronze da borda
-  back:SetAllPoints()
-  local inside = pad:CreateTexture(nil, "BORDER")
-  inside:SetColorTexture(0.13, 0.085, 0.055, 1)
-  inside:SetPoint("TOPLEFT", 1, -1)
-  inside:SetPoint("BOTTOMRIGHT", -1, 1)
+  Panel(pad)
 
-  local title = Text(pad, "GameFontNormal", 10, 5, 74, 22)
-  title:SetText("Favoritos")
-  title:SetTextColor(unpack(GOLD))
   local stop = Button(pad, RED, 0, 6, 58, 22)
   stop.text = Text(stop, "GameFontNormalSmall", 0, 0, 58, 22, "CENTER")
   stop.text:SetText("Parar")
@@ -420,10 +462,16 @@ local function BuildPad()
   end)
   Tip(dock, function() GameTooltip:SetText("Voltar para a janela do Olegverso") end)
   pad.dock = dock
+  local gear = Button(pad, GEAR, 0, 6, 22, 22)
+  gear:SetScript("OnClick", function()
+    ns.ShowWindow(true)
+    window.ShowConfig(true, true)
+  end)
+  Tip(gear, function() GameTooltip:SetText("Configurar o soundpad") end)
+  pad.gear = gear
   local targets = TargetButtons(pad, "GameFontHighlightSmall", 60, 20)
   pad.targets = targets
   local empty = Text(pad, "GameFontHighlightSmall", EDGE, HEAD, 10, 10, "CENTER")
-  empty:SetText("Nenhum favorito. Na janela do Olegverso, clique com o botão direito em um áudio e marque Favorito.")
 
   local buttons, used = {}, 0
   for index = 1, ns.SLOTS do
@@ -433,16 +481,28 @@ local function BuildPad()
     button.note = Text(button, "GameFontHighlightSmall", 0, 0, 100, 12, "CENTER") -- a tecla, quando cabe
     button.note:SetWordWrap(false)
     button:SetLit(false)
-    button:SetScript("OnClick", function(self, mouse) ClickSound(self, self.sound, mouse, self.slot) end)
+    button:SetScript("OnClick", function(self, mouse)
+      pad.search:ClearFocus() -- o teclado volta para o jogo
+      ClickSound(self, self.sound, mouse, self.slot)
+    end)
     Tip(button, function(self) SoundTip(self.sound, self.slot) end)
     buttons[index] = button
   end
   pad.buttons = buttons
 
   local bar
+  local search = SearchBox(pad, nil, "GameFontHighlightSmall", "Buscar", 11, 24, function()
+    bar:SetValue(0)
+    pad.Refresh()
+  end)
+  pad.search = search
   local function Layout()
     local w, h = pad:GetWidth(), pad:GetHeight()
-    Place(stop, w - 8 - 2 * (22 + GAP) - 58, 5, 58, 22)
+    local room = w - 8 - 8 - 3 * (22 + GAP) - (stop:IsShown() and 58 + GAP or 0)
+    Place(search, 8, 5, room, 22)
+    search:Fit(room, 22)
+    Place(stop, w - 8 - 3 * (22 + GAP) - 58, 5, 58, 22)
+    Place(gear, w - 8 - 3 * 22 - 2 * GAP, 5, 22, 22)
     Place(dock, w - 8 - 2 * 22 - GAP, 5, 22, 22)
     Place(close, w - 8 - 22, 5, 22, 22)
     local third = (w - 16 - 2 * GAP) / #TARGETS
@@ -491,16 +551,28 @@ local function BuildPad()
 
   function pad.Refresh()
     used = 0
+    local query, favorite = ns.Fold(search:GetText()), {}
+    local function Add(sound, slot)
+      if used == #buttons or not sound.search:find(query, 1, true) then return end
+      used = used + 1
+      local button, key = buttons[used], slot and GetBindingKey("OLEGVERSO_SLOT_" .. slot)
+      button.sound, button.slot, button.key = sound, slot, key
+      button.text:SetText(sound.title)
+      button.note:SetText(key and GetBindingText(key) or "")
+    end
     for slot = 1, ns.SLOTS do
       local sound = ns.sounds[db.slots[slot]]
       if sound then
-        used = used + 1
-        local button, key = buttons[used], GetBindingKey("OLEGVERSO_SLOT_" .. slot)
-        button.sound, button.slot, button.key = sound, slot, key
-        button.text:SetText(sound.title)
-        button.note:SetText(key and GetBindingText(key) or "")
+        favorite[sound] = true
+        Add(sound, slot)
       end
     end
+    if query ~= "" then -- os favoritos na frente, depois os outros, até acabarem os botões
+      for _, sound in ipairs(ns.list) do
+        if not favorite[sound] then Add(sound) end
+      end
+    end
+    empty:SetText(query ~= "" and "Nenhum áudio com esse nome." or "Nenhum favorito. Busque um áudio, clique nele com o botão direito e marque Favorito.")
     empty:SetShown(used == 0)
     Layout()
   end
@@ -515,15 +587,24 @@ local function BuildPad()
     pad:StopMovingOrSizing()
     db.padAt = { x = pad:GetLeft(), y = pad:GetTop(), w = pad:GetWidth(), h = pad:GetHeight() }
   end
-  pad:SetScript("OnDragStart", function()
+  local function Drag()
     busy = true
+    search:ClearFocus()
     pad:StartMoving()
+  end
+  search:RegisterForDrag("LeftButton") -- a busca ocupa o alto da janela, por onde se arrasta
+  for _, region in ipairs({ pad, search }) do
+    region:SetScript("OnDragStart", Drag)
+    region:SetScript("OnDragStop", Done)
+  end
+  pad:SetScript("OnHide", function()
+    Done()
+    search:SetText("")
+    search:ClearFocus()
   end)
-  pad:SetScript("OnDragStop", Done)
-  pad:SetScript("OnHide", Done)
   local grip = Grip(pad, "Arraste para aumentar ou diminuir. Os botões se ajustam.")
   grip:ClearAllPoints()
-  grip:SetPoint("BOTTOMRIGHT", -1, 1)
+  grip:SetPoint("BOTTOMRIGHT", -2, 2)
   grip:SetSize(11, 11) -- cabe na margem, sem cobrir o último botão
   grip:SetHitRectInsets(-3, 0, -3, 0)
   grip:SetScript("OnMouseDown", function()
@@ -533,13 +614,17 @@ local function BuildPad()
   grip:SetScript("OnMouseUp", Done)
   pad.grip = grip
 
-  local function Goal() return db.padHover and (busy or pad:IsMouseOver()) and 1 or db.padAlpha / 100 end
+  -- Em 0% o mouse sempre mostra: sem isso, o soundpad sumiria de vez e ainda pegaria os cliques.
+  local function Goal() return (db.padHover or db.padAlpha == 0) and (busy or search:HasFocus() or pad:IsMouseOver()) and 1 or db.padAlpha / 100 end
   pad:SetAlpha(Goal())
   pad:SetScript("OnUpdate", function(_, delta)
     local alpha, goal, step = pad:GetAlpha(), Goal(), delta / PAD_FADE
     if alpha ~= goal then pad:SetAlpha(alpha < goal and math.min(goal, alpha + step) or math.max(goal, alpha - step)) end
     local current = Current()
-    stop:SetShown(current ~= nil)
+    if stop:IsShown() ~= (current ~= nil) then
+      stop:SetShown(current ~= nil)
+      Layout()
+    end
     for index = 1, used do
       local button = buttons[index]
       local lit = current ~= nil and current.ref == button.sound.ref
@@ -631,32 +716,9 @@ function ns.OnReceive()
 end
 
 local function BuildSearch(page)
-  local search = CreateFrame("EditBox", "OlegversoSearch", page)
-  Place(search, LEFT, TOP, 360, 28)
-  local field = Piece(search, "BACKGROUND", "search", 360, 28)
-  search:SetFontObject("GameFontHighlight")
-  search:SetTextInsets(16, 38, 0, 0)
-  search:SetAutoFocus(false)
-  search:SetMaxLetters(40)
-  local hint = Text(search, "GameFontHighlight", 16, 0, 290, 28)
-  hint:SetText("Buscar áudio")
-  hint:SetTextColor(unpack(DIM))
-  search:SetScript("OnTextChanged", function(self)
-    hint:SetShown(self:GetText() == "")
-    page.Search()
-  end)
-  local function Focus(...)
-    for _, texture in ipairs(field) do texture:SetVertexColor(...) end
-  end
-  Focus(0.8, 0.8, 0.8) -- acende enquanto se digita
-  search:SetScript("OnEditFocusGained", function() Focus(1, 1, 1) end)
-  search:SetScript("OnEditFocusLost", function() Focus(0.8, 0.8, 0.8) end)
-  search:SetScript("OnEnterPressed", search.ClearFocus)
-  search:SetScript("OnEscapePressed", function(self)
-    self:SetText("")
-    self:ClearFocus()
-  end)
-  window.search = search
+  window.search = SearchBox(page, "OlegversoSearch", "GameFontHighlight", "Buscar áudio", 16, 38, function() page.Search() end)
+  Place(window.search, LEFT, TOP, 360, 28)
+  window.search:Fit(360, 28)
 end
 
 local function BuildTargets(page)
@@ -1016,7 +1078,7 @@ local function BuildSounds()
     for _, sound in ipairs(ns.list) do
       local match
       if query ~= "" then
-        match = sound.id:find(query, 1, true)
+        match = sound.search:find(query, 1, true)
       else
         match = not chosen or chosen == sound.group
       end
@@ -1180,16 +1242,17 @@ local function BuildConfig()
     .. "Os números vêm do medidor de dano do próprio jogo, que precisa estar ligado nas opções dele.")
 
   y = y + 34
+  page.soundpad = y + 12
   Section("Soundpad")
   Label("Opacidade com o mouse fora")
   Dropdown(function() return ns.db.padAlpha .. "%" end, function(root)
-    for percent = 10, 100, 10 do
+    for percent = 0, 100, 10 do
       Radio(root, percent .. "%", function() return ns.db.padAlpha == percent end, function() ns.db.padAlpha = percent end)
     end
   end)
   y = y + 35
   Check(9, "Opacidade de 100% com o mouse em cima", function() return ns.db.padHover end, function(on) ns.db.padHover = on end, 300,
-    "Desmarcado, o soundpad fica sempre na opacidade escolhida acima.")
+    "Desmarcado, o soundpad fica sempre na opacidade escolhida acima. Em 0%, ele aparece com o mouse em cima mesmo assim.")
   y = y + 35
   Section("Geral")
   Check(9, "Ouvir o grupo", function() return ns.db.listen end, function(on) ns.db.listen = on end)
@@ -1240,7 +1303,7 @@ local function BuildConfig()
   Text(section, "GameFontHighlightSmall", 9, y, 670, 28):SetText("Para dar uma tecla a um favorito, clique nele com o botão direito, no soundpad.")
   section:SetSize(745, y + 34)
   bar:SetHidden(y + 34 - HEIGHT)
-  function page.Top() bar:SetValue(0) end
+  function page.Top(soundpad) bar:SetValue(soundpad and page.soundpad or 0) end
   return page
 end
 
@@ -1359,12 +1422,12 @@ local function BuildTop()
   end)
   window.popout = popout
 
-  function window.ShowConfig(on)
+  function window.ShowConfig(on, soundpad)
     config:SetShown(on)
     sounds:SetShown(not on)
     soundsTab:SetLit(not on)
     configTab:SetLit(on)
-    if on then config.Refresh(); config.Top() else sounds.Refresh() end
+    if on then config.Refresh(); config.Top(soundpad) else sounds.Refresh() end
   end
 end
 

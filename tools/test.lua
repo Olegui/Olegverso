@@ -80,7 +80,7 @@ UISpecialFrames, SlashCmdList = {}, {}
 local METHODS = {}
 for name in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetFrameStrata SetToplevel SetMovable EnableMouse
   EnableKeyboard SetClampedToScreen RegisterForDrag SetJustifyH SetJustifyV SetWordWrap SetAutoFocus SetMaxLetters SetFontObject
-  RegisterForClicks SetHitRectInsets RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
+  RegisterForClicks SetHitRectInsets HasFocus RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
   StartMoving StopMovingOrSizing CreateTitle SetTexture SetTexCoord SetBlendMode SetAlpha SetVertexColor SetTextColor
   SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing AddMaskTexture]]):gmatch("%S+") do METHODS[name] = function() end end
 local menus, frames = {}, {}
@@ -555,6 +555,9 @@ pick.Favorito.pick(); assert(not db.slots[2] and db.slots[1] == A) -- de novo, t
 for slot = 1, ns.SLOTS do db.slots[slot] = A end; pick.Favorito.pick(); assert(ns.status:find("ocupados")); wipe(db.slots)
 
 Search("nada disso"); assert(Pads() == 0); Search("")
+Olegverso.RegisterPack("busca", "Busca", "Interface\\AddOns\\Olegverso_busca\\Sounds\\", { { "nome-antigo", "Tropa Ágil", "Título novo", 1 } }, true) -- o id não muda quando o áudio é renomeado
+Search("tropa agil"); assert(Pads() == 1); Search("titulo NOVO"); assert(Pads() == 1); Search("nome antigo"); assert(Pads() == 0); Search("")
+ns.sounds["busca/nome-antigo"] = nil; table.remove(ns.list); table.remove(ns.packs)
 -- Quem ouve: grupo e guilda pedem confirmação; "Só eu" e o que já está escolhido, não.
 local function Accept() popup[1].OnAccept(nil, popup[4]); popup = nil end
 popup = nil; Click(Named("Grupo")); assert(not popup and db.target == "GROUP")
@@ -629,6 +632,26 @@ Reset(); Click(pad.buttons[2]); Is(sent, "PARTY " .. B); pad.scripts.OnUpdate(pa
 assert(pad.stop.shown); Olegverso.StopAll(); pad.scripts.OnUpdate(pad, 0.01); assert(not pad.stop.shown); -- o Parar só aparece com algo tocando
  Reset(); Olegverso.PlaySlot(3); Is(sent); Is(printed, "favorito 3")
 
+-- A busca do soundpad acha qualquer áudio pelo nome e pelo grupo, com os favoritos na frente. Vazia, mostra só os favoritos.
+do
+  local function Find(text) pad.search:SetText(text); pad.search.scripts.OnTextChanged(pad.search) end
+  local function Shown() local n = 0; for _, button in ipairs(pad.buttons) do if button.shown then n = n + 1 end end; return n end
+  pad:SetSize(900, 900); db.slots[9] = ns.list[#ns.list].ref
+  Find("e"); assert(pad.buttons[1].slot and #pad.buttons == ns.SLOTS and Shown() == ns.SLOTS)
+  Find("CÉREBRO"); local found = pad.buttons[1]; assert(Shown() == 1 and not found.slot and found.note.label == "" and found.sound.title:find("érebro"))
+  Reset(); Click(found); Is(sent, "cerebro"); Olegverso.StopAll()
+  Click(found, "RightButton"); assert(menus.context.items.Favorito)
+  local group = ns.list[3].group
+  Find(group); assert(pad.buttons[1].sound.group == group)
+  Find("nada disso"); assert(Shown() == 0 and Written("Nenhum áudio com esse nome."))
+  pad.search.scripts.OnEscapePressed(pad.search); pad.search.scripts.OnTextChanged(pad.search); assert(Shown() == 3 and pad.buttons[1].slot == 2)
+  for _, w in ipairs({ 236, 340, 900 }) do -- a busca não passa por cima dos botões ao lado
+    pad:SetSize(w, 200); pad.stop:Hide(); pad.Refresh(); assert(pad.search.x + pad.search.w <= pad.gear.x and pad.gear.x + pad.gear.w <= pad.dock.x)
+    ns.PlayLocal(A); pad.scripts.OnUpdate(pad, 0.01); assert(pad.stop.shown and pad.search.w >= 70 and pad.search.x + pad.search.w <= pad.stop.x); Olegverso.StopAll(); pad.scripts.OnUpdate(pad, 0.01)
+  end
+  db.slots[9] = nil; pad:SetSize(340, 200); pad.Refresh()
+end
+
 -- Definir tecla pelo soundpad: nova, troca, em uso (pergunta antes), Esc, botão do mouse, combate e tirar. Com a janela fechada, o recado vai ao chat.
 db.slots[3] = A; pad.Refresh() -- os botões 1, 2 e 3 são as vagas 2, 3 e 5
 local function Slot(n) for _, button in ipairs(pad.buttons) do if button.shown and button.slot == n then return button end end end
@@ -686,6 +709,13 @@ pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.4); over = true; pad.scripts
 pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 1); over = false; pad.grip.scripts.OnMouseDown(pad.grip); pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 1)
 pad.grip.scripts.OnMouseUp(pad.grip); assert(db.padAt.w == 900 and db.padAt.x == 100); pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.4)
 db.padHover, over = false, true; db.padAlpha = 70; pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0.7)
+-- De 0% a 100%. Em 0% o mouse sempre mostra: sem isso, o soundpad sumiria de vez e ainda pegaria os cliques.
+db.padAlpha, over = 0, false; pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 0); over = true; pad.scripts.OnUpdate(pad, 9); assert(pad.alpha == 1)
+local opacity; for _, menu in ipairs(menus) do local root = Widget("Menu"); menu.build(menu.button, root); if root.items["0%"] then assert(not opacity and root.items["100%"]); opacity = root.items["0%"] end end
+db.padAlpha = 70; opacity.pick(); assert(db.padAlpha == 0); db.padAlpha = 70
+-- A engrenagem abre as configurações na parte do soundpad, sem fechá-lo.
+OlegversoFrame:Hide(); view.scroll = 0; Click(pad.gear); assert(pad.shown and OlegversoFrame.shown and configTab.lit and view.scroll > 0)
+Click(configTab); assert(view.scroll == 0); OlegversoFrame:Hide()
 -- Um botão troca a janela pelo soundpad, e o outro faz o contrário. Só o que estava aberto volta ao entrar.
 Click(pad.dock); assert(not pad.shown and not db.padShown and OlegversoFrame.shown)
 Event("PLAYER_LOGIN"); assert(not pad.shown)

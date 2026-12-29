@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.5
+
+- Soundpad: uma busca no lugar do título acha qualquer áudio, de todos os pacotes, com os favoritos na frente.
+- Soundpad: botão que abre as configurações dele, opacidade de 0% a 100% e cantos arredondados. Em 0%, ele aparece quando o mouse passa em cima.
+- Corrigido: a busca usa o nome e o grupo que aparecem na tela, mesmo quando o áudio foi renomeado no pacote.
+
 ## 1.3.4
 
 - Corrigido: com o "Som em segundo plano" do jogo desligado, o áudio ficava mudo ao sair da janela e voltar. Agora ele toca até o fim. Enquanto ele toca, os outros sons do jogo também tocam em segundo plano; depois, a opção volta ao que você escolheu.
