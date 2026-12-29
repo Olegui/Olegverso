@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.6
+
+- Opção para os áudios tocarem com o jogo em segundo plano (Alt+Tab). Vem desligada: fica em Configurações, na parte Geral.
+- O rodapé mostra a versão do addon e avisa quando há uma mais nova. Com o mouse em cima, mostra a versão de cada pacote.
+- Botão com as notas da versão, entre o do soundpad e o de fechar.
+- Fechar a janela principal fecha também a de quem está online e a das notas.
+
 ## 1.3.5
 
 - Soundpad: uma busca no lugar do título acha qualquer áudio, de todos os pacotes, com os favoritos na frente.

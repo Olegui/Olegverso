@@ -272,6 +272,11 @@ do
   ns.PlayLocal(A); Tick(ns.sounds[A].seconds - 0.1); ns.PlayLocal(A); Tick(1); Is("1", "0"); Olegverso.StopAll(); Is("0") -- o fim do anterior não desliga o do novo
   PlaySoundFile = function() return false end; ns.PlayLocal(A); PlaySoundFile = play; Is("0") -- o jogo recusou
   ns.PlayLocal(A); Event("PLAYER_LOGOUT"); Is("0")
+  -- Com a opção ligada, o som em segundo plano liga antes de tocar: vale para o áudio que chega com o jogo fora da tela.
+  local at; PlaySoundFile = function(...) at = at or cvars[BG]; return play(...) end
+  ns.PlayLocal(A, "Ana-Reino"); assert(at == "0" and not db.playAway); Olegverso.StopAll()
+  db.playAway, at = true, nil; ns.PlayLocal(A, "Ana-Reino"); assert(at == "1"); Is("1", "0"); Tick(ns.sounds[A].seconds + 1); Is("0")
+  PlaySoundFile = function() return false end; ns.PlayLocal(A); Is("0"); PlaySoundFile, db.playAway = play, false
   cvars[BG], db.background = "1", "0"; Event("ADDON_LOADED", "Olegverso"); Is("0") -- o jogo fechou no meio
   cvars[BG] = "1"; ns.PlayLocal(A); Is("1"); Olegverso.StopAll(); Is("1") -- quem já deixa ligado
   cvars[BG] = nil
@@ -502,8 +507,16 @@ assert(ns.Fold(" VOCÊ é, Ruim! ") == "voce-e-ruim" and ns.Fold("ÇÃÕÍÚ") =
 
 -- Janela: monta, escolhe pessoa, rola, busca sem acento, acende, enche os favoritos e abre todos os menus.
 SlashCmdList.OLEGVERSO(""); assert(OlegversoFrame:IsShown())
-local notice; for _, w in ipairs(frames) do if w.label == "Atualize: Contrato 1.0.1" then notice = w end end
-assert(notice and notice.shown)
+-- Rodapé: a versão sempre à vista, e o aviso no lugar dos créditos quando há uma nova.
+local footer = OlegversoFrame.footer; assert(footer.text.label:find("^v1.10.0  •  .*Atualize: pacote Contrato 1.0.1"))
+do
+  local lines, set, add = {}, GameTooltip.SetText, GameTooltip.AddLine
+  GameTooltip.SetText = function(_, text) lines = { text } end; GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+  footer.scripts.OnEnter(footer); assert(lines[2] == "Olegverso 1.10.0" and lines[3] == "pacote Contrato 1.0.0: saiu a 1.0.1" and lines[#lines]:find("CurseForge"))
+  local newest = db.newest; db.newest = {}; ns.OnStatus(); assert(footer.text.label == "v1.10.0  •  Desenvolvido por Oleg  •  |cffffd159assantech.com.br|r")
+  footer.scripts.OnEnter(footer); assert(lines[3] == "pacote Contrato 1.0.0" and lines[#lines]:find("Nenhuma"))
+  db.newest = newest; ns.OnStatus(); GameTooltip.SetText, GameTooltip.AddLine = set, add
+end
 local function Pads()
   local count, first = 0, nil
   for _, w in ipairs(frames) do if w.sound and w.shown then count = count + 1; first = first or w end end
@@ -621,7 +634,13 @@ assert(#ns.Online() == 2 and Written("2 pessoas com o addon ligado")) -- a Ana s
 Tick(25); locked = true; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); Tick(5); assert(#ns.Online() == 2 and Written("O jogo bloqueou a consulta agora.")); locked = false
 channel, inGuild = nil, false; OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); Tick(5); assert(#ns.Online() == 1 and Written("Você está sem grupo e sem guilda.")); channel, inGuild = "PARTY", true
 for i = 1, 15 do From("P" .. i .. "-Reino", "here 1.1.1") end; assert(#ns.Online() == 16)
-Click(Named("Online")); assert(not OlegversoOnline.shown); SlashCmdList.OLEGVERSO(""); Tick(60)
+Click(Named("Online")); assert(not OlegversoOnline.shown); Click(Named("Online")); assert(OlegversoOnline.shown)
+SlashCmdList.OLEGVERSO(""); assert(not OlegversoFrame.shown and not OlegversoOnline.shown) -- fechar a principal fecha a de quem está online
+do -- a resposta do Online também mostra que saiu uma versão nova
+  local newest = db.newest; db.newest = {}; From("Ana-Reino", "here 1.11.0"); assert(OlegversoFrame.footer.text.label:find("Atualize: Olegverso 1.11.0", 1, true))
+  db.newest = newest; ns.OnStatus()
+end
+ Tick(60)
 
 -- Soundpad: volta ao entrar no jogo, mostra os favoritos, cabe em qualquer formato e segue o mouse na opacidade.
 wipe(db.slots); Reset(); assert(not ns.pad); db.padShown = true; Event("PLAYER_LOGIN"); local pad = ns.pad
@@ -730,6 +749,11 @@ OlegversoDB = old; Event("ADDON_LOADED", "Olegverso"); assert(ns.db == db)
 db.seenNews = nil; Event("PLAYER_LOGIN"); Tick(10); assert(OlegversoNews.shown and Written(ns.NEWS[1][1])); assert(db.seenNews == nil)
 OlegversoNews:Hide(); assert(db.seenNews == ns.NEWS.version); Event("PLAYER_LOGIN"); Tick(10); assert(not OlegversoNews.shown)
 SlashCmdList.OLEGVERSO("novidades"); assert(OlegversoNews.shown); OlegversoNews:Hide()
+do -- O botão das notas, entre o soundpad e o fechar, abre e fecha. Fechar a principal fecha as notas também.
+  local notes = OlegversoFrame.notes; assert(notes.x >= OlegversoFrame.popout.x + 30 and notes.x + 30 <= OlegversoFrame.close.x and configTab.x + configTab.w <= OlegversoFrame.popout.x)
+  OlegversoFrame:Show(); Click(notes); assert(OlegversoNews.shown); Click(notes); assert(not OlegversoNews.shown)
+  Click(notes); OlegversoFrame:Hide(); assert(not OlegversoNews.shown)
+end
 
 -- Bindings.xml cobre todos os atalhos, e cada um tem nome na tela do jogo.
 local xml = io.open("Bindings.xml"):read("*a")
@@ -746,7 +770,7 @@ end
 local function Ref() local count, one = Pads(); return count, one and one.sound.ref end
 db.person, db.packId = nil, "sumiu"
 local rail = Reopen(); assert(rail[1].ring.shown and rail[1].layers.shown and rail[2].text.label == "C" and rail[3].text.label == "Ó" and not rail[4].shown)
-assert(Named("Todos", true).note.label == tostring(total + 3) and Named("Boba", true).note.label == "6" and Written("Desenvolvido por Oleg  •  |cffffd159assantech.com.br|r"))
+assert(Named("Todos", true).note.label == tostring(total + 3) and Named("Boba", true).note.label == "6")
 Click(rail[3]); assert(rail[3].ring.shown and not rail[1].ring.shown and db.packId == "outro" and Named("Todos", true).note.label == "3" and Pads() == 3)
 Search("cerebro"); assert(Pads() == 0 and Written("Nenhum áudio com esse nome neste pacote.")); Search("")
 Click(Named("Zeca", true)); assert(select(2, Ref()) == "outro/zeca-um" and Pads() == 1)

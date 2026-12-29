@@ -145,6 +145,7 @@ function ns.PlayLocal(ref, from)
   if not sound then return false end
   local file, copies = Mix(sound)
   StopLocal() -- antes da primeira cópia: uma pausa entre elas soaria como eco
+  if db.playAway then KeepInBackground() end -- antes de tocar: fora da tela, o jogo não toca com ele desligado
   local ok, new = PlaySoundFile(file, "Master")
   if ok then
     local extra = {}
@@ -154,10 +155,11 @@ function ns.PlayLocal(ref, from)
     end
     handle, playingFrom, layers = new, from, extra
     ns.current = { ref = ref, from = from, ends = GetTime() + sound.seconds, file = file }
-    KeepInBackground() -- só depois de tocar: um áudio que chega com o jogo fora da tela segue a escolha do jogador
+    KeepInBackground() -- sem db.playAway, só depois: um áudio que chega com o jogo fora da tela segue a escolha do jogador
     C_Timer.After(sound.seconds + 0.5, function() if handle == new then RestoreBackground() end end)
     if from then ns.OnReceive() end
   else
+    RestoreBackground()
     Status("O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume.")
   end
   return ok
@@ -291,22 +293,34 @@ end
 
 local function Mine(folder) return C_AddOns.GetAddOnMetadata(folder, "Version") end
 
--- O que está atrasado aqui: { { name, newest, mine }, ... }
-function ns.Outdated()
+-- O addon e os pacotes daqui: { { name, mine, newest }, ... }, o addon primeiro. newest: só se houver uma mais nova.
+function ns.Versions()
   local list = {}
   for folder, name in pairs(names) do
     local mine, newest = Number(Mine(folder)), Number(db.newest[folder])
-    if mine and newest and newest > mine then
-      list[#list + 1] = { name = name, newest = db.newest[folder], mine = Mine(folder) }
+    if mine then
+      if folder ~= ADDON_NAME then name = "pacote " .. name end -- há um pacote com o nome do addon
+      list[#list + 1] = { name = name, mine = Mine(folder), newest = newest and newest > mine and db.newest[folder] or nil, first = folder == ADDON_NAME }
     end
   end
-  table.sort(list, function(a, b) return a.name < b.name end)
+  table.sort(list, function(a, b)
+    if a.first ~= b.first then return a.first end
+    return a.name < b.name
+  end)
+  return list
+end
+
+function ns.Outdated()
+  local list = {}
+  for _, entry in ipairs(ns.Versions()) do
+    if entry.newest then list[#list + 1] = entry end
+  end
   return list
 end
 
 local function ChatOutdated()
   for _, entry in ipairs(ns.Outdated()) do
-    Chat("Versão nova de " .. entry.name .. ": " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge ou pelo GitHub (github.com/Olegui).")
+    Chat("Versão nova: " .. entry.name .. " " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge ou pelo GitHub (github.com/Olegui).")
   end
 end
 
@@ -323,6 +337,14 @@ local function SayVersions(target)
 end
 
 -- shortcut: acredita no número que os outros dizem; se alguém forjar um, conferir de quantas pessoas ele veio.
+local function Newer(folder, version)
+  local theirs = Number(version)
+  if theirs <= Number(Mine(folder)) or theirs <= (Number(db.newest[folder]) or 0) then return end
+  db.newest[folder] = version
+  ChatOutdated()
+  if ns.OnStatus then ns.OnStatus() end
+end
+
 local function ReceiveVersion(folder, version, target)
   local mine, theirs = names[folder] and Number(Mine(folder)), Number(version)
   if not mine or not theirs then return end
@@ -340,11 +362,7 @@ local function ReceiveVersion(folder, version, target)
     return
   end
   replies[key] = nil
-  if theirs > mine and theirs > (Number(db.newest[folder]) or 0) then
-    db.newest[folder] = version
-    ChatOutdated()
-    if ns.OnStatus then ns.OnStatus() end
-  end
+  Newer(folder, version)
 end
 
 -- Quem está com o addon ligado. Um pergunta e todos ouvem as respostas; quem acabou de responder não repete.
@@ -397,6 +415,7 @@ function ns.Receive(prefix, text, channel, sender)
     if IsEcho(text, sender) then return end
     if not here then return Answer(guild and "GUILD" or "GROUP") end
     online[FullName(sender)] = { version = here, at = GetTime() }
+    Newer(ADDON_NAME, here)
     if ns.OnOnline then ns.OnOnline() end
     return
   end
@@ -493,7 +512,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     self:UnregisterEvent("ADDON_LOADED")
     OlegversoDB = OlegversoDB or { seenNews = ns.NEWS.version } -- quem instala agora não tem novidade a ver
     db = OlegversoDB
-    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, packIcons = {}, packNames = {}, packOrder = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
+    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, playAway = false, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, packIcons = {}, packNames = {}, packOrder = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db

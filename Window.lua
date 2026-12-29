@@ -8,7 +8,7 @@ local TAB, PAD = { off = "tab", on = "tabOn" }, { off = "pad", on = "padOn" }
 local SMALL, RED, CLOSE = { off = "button", on = "buttonOn" }, { off = "buttonRed" }, { off = "close" }
 local MINUS, PLUS = { off = "minus" }, { off = "plus" }
 local POPOUT, DOCK = { off = "popout" }, { off = "dock" } -- da janela para o soundpad, e de volta
-local GEAR = { off = "gear" }
+local GEAR, NOTES = { off = "gear" }, { off = "notes" }
 local BLANK = { off = "blank" } -- o disco liso dos pacotes
 local CHECK = { off = "check", on = "checkOn" }
 
@@ -26,7 +26,7 @@ local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 236, 144 -- soundpad: taman
 local CELL_W, CELL_H = 75, 18 -- o menor espaço de um botão do soundpad; se não couberem todos, ele rola
 local PAD_FADE = 0.2 -- segundos para o soundpad mudar de opacidade
 
-local window, sounds, config, pad
+local window, sounds, config, pad, news
 
 local function SoundLabel(ref)
   local sound = ns.sounds[ref]
@@ -1268,6 +1268,9 @@ local function BuildConfig()
     Say("Arraste a mini janela para o lugar que quiser. O Parar dela, ou fechar esta janela, termina.")
   end)
   y = y + 35
+  Check(9, "Tocar com o jogo em segundo plano", function() return ns.db.playAway end, function(on) ns.db.playAway = on end, 260,
+    "Os áudios tocam mesmo com você em outra janela (Alt+Tab). Enquanto um toca, os outros sons do jogo também tocam.")
+  y = y + 35
   Label("Pessoas silenciadas")
   Dropdown(function()
     local count = 0
@@ -1389,17 +1392,18 @@ local function BuildTop()
   title:SetTextColor(unpack(GOLD))
 
   local close = Button(window, CLOSE, 780, 40, 30, 30)
+  window.close = close
   close:SetScript("OnClick", function() window:Hide() end)
   Tip(close, function() GameTooltip:SetText("Fechar") end)
 
   local function Tab(x, label, on)
-    local tab = Button(window, TAB, x, 38, 150, 34)
-    tab.text = Text(tab, "GameFontNormal", 0, 0, 150, 34, "CENTER")
+    local tab = Button(window, TAB, x, 38, 132, 34)
+    tab.text = Text(tab, "GameFontNormal", 0, 0, 132, 34, "CENTER")
     tab.text:SetText(label)
     tab:SetScript("OnClick", function() window.ShowConfig(on) end)
     return tab
   end
-  local soundsTab, configTab = Tab(430, "Sons", false), Tab(586, "Configurações", true)
+  local soundsTab, configTab = Tab(430, "Sons", false), Tab(568, "Configurações", true)
 
   local online = Button(window, SMALL, 322, 39, 100, 32)
   online.text = Text(online, "GameFontHighlight", 0, 0, 100, 32, "CENTER")
@@ -1411,7 +1415,7 @@ local function BuildTop()
   Tip(online, function() GameTooltip:SetText("Quem do grupo e da guilda está com o Olegverso ligado") end)
   window.online = online
 
-  local popout = Button(window, POPOUT, 744, 40, 30, 30)
+  local popout = Button(window, POPOUT, 708, 40, 30, 30)
   popout:SetScript("OnClick", function()
     window:Hide()
     ns.ShowPad(true)
@@ -1421,6 +1425,13 @@ local function BuildTop()
     GameTooltip:AddLine("Fecha esta janela e deixa só os favoritos na tela.", 1, 1, 1, true)
   end)
   window.popout = popout
+
+  local notes = Button(window, NOTES, 744, 40, 30, 30)
+  notes:SetScript("OnClick", function()
+    if news and news:IsShown() then news:Hide() else ns.ShowNews() end
+  end)
+  Tip(notes, function() GameTooltip:SetText("Notas da versão " .. ns.NEWS.version) end)
+  window.notes = notes
 
   function window.ShowConfig(on, soundpad)
     config:SetShown(on)
@@ -1590,20 +1601,29 @@ local function Build()
   BuildVolume()
   BuildGrip()
 
-  local status = Text(window, "GameFontHighlightSmall", 26, 493, 530, 16)
+  local status = Text(window, "GameFontHighlightSmall", 26, 493, 480, 16)
   status:SetWordWrap(false)
-  local credits = Text(window, "GameFontHighlightSmall", 566, 493, 240, 16, "RIGHT")
-  credits:SetText("Desenvolvido por " .. AUTHOR .. "  •  |cffffd159" .. SITE .. "|r")
-  credits:SetTextColor(unpack(DIM))
-  local notice = Text(window, "GameFontNormalSmall", 566, 493, 240, 16, "RIGHT")
-  notice:SetWordWrap(false)
-  notice:SetTextColor(unpack(GOLD))
+  local footer = CreateFrame("Frame", nil, window)
+  Place(footer, 516, 493, 290, 16)
+  footer:EnableMouse(true)
+  footer.text = Text(footer, "GameFontHighlightSmall", 0, 0, 290, 16, "RIGHT")
+  footer.text:SetWordWrap(false)
+  footer.text:SetTextColor(unpack(DIM))
+  Tip(footer, function()
+    GameTooltip:SetText("Versões")
+    for _, entry in ipairs(ns.Versions()) do
+      local text = entry.name .. " " .. entry.mine
+      if entry.newest then GameTooltip:AddLine(text .. ": saiu a " .. entry.newest, unpack(GOLD)) else GameTooltip:AddLine(text, 1, 1, 1) end
+    end
+    GameTooltip:AddLine(#ns.Outdated() > 0 and "Atualize pelo CurseForge ou pelo GitHub."
+      or "Nenhuma versão mais nova encontrada. O aviso vem quando alguém do grupo ou da guilda já tem a nova.", 1, 1, 1, true)
+  end)
+  window.footer = footer
   function ns.OnStatus()
     local outdated = ns.Outdated()
     for index, entry in ipairs(outdated) do outdated[index] = entry.name .. " " .. entry.newest end
-    notice:SetText("Atualize: " .. table.concat(outdated, ", "))
-    notice:SetShown(#outdated > 0) -- fica no lugar dos créditos
-    credits:SetShown(#outdated == 0)
+    footer.text:SetText("v" .. ns.Versions()[1].mine .. "  •  " .. (#outdated > 0 and "|cffffd159Atualize: " .. table.concat(outdated, ", ") .. "|r"
+      or "Desenvolvido por " .. AUTHOR .. "  •  |cffffd159" .. SITE .. "|r"))
     status:SetText(ns.status or "Shift + clique toca só para você. O botão direito abre as opções e os favoritos.")
   end
   ns.OnStatus()
@@ -1616,6 +1636,10 @@ local function Build()
     sounds.Reset()
     if toast then toast.sample = nil end
     if picker then picker:Hide() end
+    if not window:IsShown() then -- somem junto só ao fechar, não ao esconder a interface (Alt+Z)
+      if people then people:Hide() end
+      if news then news:Hide() end
+    end
   end)
   local elapsed = 0
   window:SetScript("OnUpdate", function(_, delta)
@@ -1630,7 +1654,6 @@ local function Build()
 end
 
 -- Novidades da versão: aparece ao entrar no jogo até ser fechada uma vez.
-local news
 local function BuildNews()
   local art = ns.NEWS_WINDOW
   news = Paper("OlegversoNews", 30)
