@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- Soundpad: seletor de quem ouve (Só eu, Grupo ou Guilda), que acompanha o da janela.
+- Trocar para Grupo ou Guilda agora pede confirmação, na janela e no soundpad.
+
 ## 1.3.1
 
 - Corrigido: no soundpad, o nome dos favoritos sem tecla ficava abaixo do meio do botão.

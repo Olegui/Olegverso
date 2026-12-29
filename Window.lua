@@ -18,7 +18,7 @@ local MIN_SCALE, MAX_SCALE = 0.6, 1.6
 local TOAST_FADE = 0.25 -- segundos para a mini janela aparecer ou sumir
 local GAPS = { 2, 3, 5, 10, 20, 30 }
 
-local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 210, 120 -- soundpad: tamanho inicial e o menor
+local PAD_W, PAD_H, PAD_MIN_W, PAD_MIN_H = 340, 200, 210, 144 -- soundpad: tamanho inicial e o menor
 local CELL_W, CELL_H = 75, 18 -- o menor espaço de um botão do soundpad; se não couberem todos, ele rola
 local PAD_FADE = 0.2 -- segundos para o soundpad mudar de opacidade
 
@@ -280,6 +280,45 @@ local function ClickSound(button, sound, mouse, slot)
   end
 end
 
+-- Quem ouve: o mesmo seletor na janela e no soundpad.
+local selectors = {}
+local function SetTarget(target)
+  ns.db.target = target
+  for _, buttons in ipairs(selectors) do
+    for value, button in pairs(buttons) do button:SetLit(value == target) end
+  end
+end
+
+StaticPopupDialogs.OLEGVERSO_TARGET = {
+  text = "Os áudios que você tocar, por clique ou tecla, vão ser enviados para %s. Quer mesmo mudar?",
+  button1 = "Mudar", button2 = "Cancelar",
+  OnAccept = function(_, target) SetTarget(target) end,
+  timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+local function TargetButtons(parent, font, w, h)
+  local buttons = {}
+  for _, option in ipairs(TARGETS) do
+    local target = option[1]
+    local button = Button(parent, SMALL, 0, 0, w, h)
+    button.text = Text(button, font, 0, 0, w, h, "CENTER")
+    button.text:SetText(option[2])
+    button:SetScript("OnClick", function()
+      if target == ns.db.target then return end
+      if target == "SELF" then return SetTarget(target) end
+      StaticPopup_Show("OLEGVERSO_TARGET", target == "GUILD" and "a guilda" or "o grupo", nil, target)
+    end)
+    Tip(button, function()
+      GameTooltip:SetText(option[2])
+      GameTooltip:AddLine("Quem ouve quando você clica em um áudio", 1, 1, 1)
+    end)
+    buttons[target] = button
+  end
+  selectors[#selectors + 1] = buttons
+  SetTarget(ns.db.target)
+  return buttons
+end
+
 -- Barra de rolagem em passos de uma linha. A roda do mouse vale em toda a bandeja.
 local function Scroll(tray, x, h, step, onChange)
   local bar = CreateFrame("Slider", nil, tray)
@@ -337,7 +376,7 @@ end
 -- Soundpad: os favoritos numa janela pequena, que fica na tela durante o jogo. O Esc não fecha.
 local function BuildPad()
   local db, at = ns.db, ns.db.padAt
-  local HEAD, EDGE, GAP = 30, 6, 4 -- cada botão tem mais meio GAP em volta: a margem é de 8 em todos os lados
+  local HEAD, EDGE, GAP = 54, 6, 4 -- cada botão tem mais meio GAP em volta: a margem é de 8 em todos os lados
   pad = CreateFrame("Frame", nil, UIParent)
   ns.pad = pad
   pad:Hide()
@@ -378,6 +417,8 @@ local function BuildPad()
   end)
   Tip(dock, function() GameTooltip:SetText("Voltar para a janela do Olegverso") end)
   pad.dock = dock
+  local targets = TargetButtons(pad, "GameFontHighlightSmall", 60, 20)
+  pad.targets = targets
   local empty = Text(pad, "GameFontHighlightSmall", EDGE, HEAD, 10, 10, "CENTER")
   empty:SetText("Nenhum favorito. Na janela do Olegverso, clique com o botão direito em um áudio e marque Favorito.")
 
@@ -401,6 +442,13 @@ local function BuildPad()
     Place(stop, w - 8 - 2 * (22 + GAP) - 58, 5, 58, 22)
     Place(dock, w - 8 - 2 * 22 - GAP, 5, 22, 22)
     Place(close, w - 8 - 22, 5, 22, 22)
+    local third = (w - 16 - 2 * GAP) / #TARGETS
+    for index, option in ipairs(TARGETS) do
+      local button = targets[option[1]]
+      button:SetPoint("TOPLEFT", 8 + (index - 1) * (third + GAP), -31)
+      button:Fit(third, 20)
+      Place(button.text, 0, 0, third, 20)
+    end
     local wide, high = w - 2 * EDGE, h - HEAD - EDGE
     empty:SetSize(wide, high)
     Place(bar, w - 8 - 9, HEAD + 2, 9, high - 8) -- termina acima do canto de arrastar
@@ -610,25 +658,10 @@ end
 
 local function BuildTargets(page)
   Text(page, "GameFontHighlight", 410, TOP, 108, 28, "RIGHT"):SetText("Quem ouve")
-  local targets = {}
-  local function ShowTarget()
-    for value, button in pairs(targets) do button:SetLit(ns.db.target == value) end
-  end
+  window.targets = TargetButtons(page, "GameFontHighlight", 88, 30)
   for index, option in ipairs(TARGETS) do
-    local button = Button(page, SMALL, 530 + (index - 1) * 92, TOP - 1, 88, 30)
-    button.text = Text(button, "GameFontHighlight", 4, 0, 80, 30, "CENTER")
-    button.text:SetText(option[2])
-    button:SetScript("OnClick", function()
-      ns.db.target = option[1]
-      ShowTarget()
-    end)
-    Tip(button, function()
-      GameTooltip:SetText(option[2])
-      GameTooltip:AddLine("Quem ouve quando você clica em um áudio", 1, 1, 1)
-    end)
-    targets[option[1]] = button
+    window.targets[option[1]]:SetPoint("TOPLEFT", 530 + (index - 1) * 92, 1 - TOP)
   end
-  ShowTarget()
 end
 
 local function BuildSounds()

@@ -538,8 +538,12 @@ pick.Favorito.pick(); assert(not db.slots[2] and db.slots[1] == A) -- de novo, t
 for slot = 1, ns.SLOTS do db.slots[slot] = A end; pick.Favorito.pick(); assert(ns.status:find("ocupados")); wipe(db.slots)
 
 Search("nada disso"); assert(Pads() == 0); Search("")
-Click(Named("Guilda")); assert(db.target == "GUILD" and Named("Guilda").lit and not Named("Grupo").lit); Click(Named("Grupo"))
-Click(Named("Só eu")); Reset(); ns.Send(A); Is(sent); Is(played, "babuino"); ns.Send(A, "GROUP"); Is(sent, "PARTY "); Click(Named("Grupo"))
+-- Quem ouve: grupo e guilda pedem confirmação; "Só eu" e o que já está escolhido, não.
+local function Accept() popup[1].OnAccept(nil, popup[4]); popup = nil end
+popup = nil; Click(Named("Grupo")); assert(not popup and db.target == "GROUP")
+Click(Named("Guilda")); assert(popup[2] == "a guilda" and db.target == "GROUP" and Named("Grupo").lit) -- cancelar não muda nada
+Accept(); assert(db.target == "GUILD" and Named("Guilda").lit and not Named("Grupo").lit); Click(Named("Grupo")); Accept()
+Click(Named("Só eu")); Reset(); ns.Send(A); Is(sent); Is(played, "babuino"); ns.Send(A, "GROUP"); Is(sent, "PARTY "); assert(not popup and db.target == "SELF"); Click(Named("Grupo")); Accept(); assert(db.target == "GROUP")
 for _, w in ipairs(frames) do if w.scripts.OnEnter and (w.sound or w.binding or w.kind ~= "Button") then w.scripts.OnEnter(w) end end
 
 OlegversoFrame.ShowConfig(true)
@@ -634,10 +638,16 @@ pad:SetSize(210, 200); keymap["ALT-9"] = "OLEGVERSO_SLOT_5"; pad.Refresh()
 local function Middle(button) return -button.text.y + button.text.h / 2 - button.h / 2 end
 assert(Slot(2).h >= 36 and Middle(Slot(2)) == 0 and not Slot(2).note.shown); assert(Middle(Slot(5)) == 6 and Slot(5).note.shown); keymap["ALT-9"] = nil
 
+-- O mesmo seletor no soundpad: um acompanha o outro.
+popup = nil; Click(pad.targets.GUILD); assert(popup and pad.targets.GROUP.lit); popup[1].OnAccept(nil, popup[4])
+assert(db.target == "GUILD" and pad.targets.GUILD.lit and not pad.targets.GROUP.lit and OlegversoFrame.targets.GUILD.lit)
+popup = nil; Click(pad.targets.SELF); assert(not popup and db.target == "SELF" and OlegversoFrame.targets.SELF.lit)
+Click(OlegversoFrame.targets.GROUP); popup[1].OnAccept(nil, popup[4]); assert(pad.targets.GROUP.lit)
+
 -- Formatos: ninguém fora da janela nem por cima do outro; o que não cabe aparece ao rolar.
 for _, count in ipairs({ 1, 3, 10, ns.SLOTS }) do
   wipe(db.slots); for slot = 1, count do db.slots[slot] = A end; pad.Refresh()
-  for _, size in ipairs({ { 210, 120 }, { 210, 900 }, { 1200, 120 }, { 340, 200 }, { 900, 900 } }) do
+  for _, size in ipairs({ { 210, 144 }, { 210, 900 }, { 1200, 144 }, { 340, 200 }, { 900, 900 } }) do
     pad:SetSize(size[1], size[2])
     local seen = {}
     for offset = 0, count do
@@ -645,7 +655,7 @@ for _, count in ipairs({ 1, 3, 10, ns.SLOTS }) do
       local shown = {}
       for i, button in ipairs(pad.buttons) do if button.shown then shown[#shown + 1] = button; seen[i] = true end end
       for i, one in ipairs(shown) do
-        assert(one.w >= 60 and one.h >= 14 and one.x >= 0 and one.x + one.w <= size[1] and -one.y >= 30 and -one.y + one.h <= size[2] - 7.9, count .. " " .. size[1])
+        assert(one.w >= 60 and one.h >= 14 and one.x >= 0 and one.x + one.w <= size[1] and -one.y >= 54 and -one.y + one.h <= size[2] - 7.9, count .. " " .. size[1])
         for j = 1, i - 1 do
           local two = shown[j]
           assert(two.x + two.w <= one.x + 0.01 or one.x + one.w <= two.x + 0.01 or two.y - two.h >= one.y - 0.01 or one.y - one.h >= two.y - 0.01)
