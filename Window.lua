@@ -425,7 +425,7 @@ local function BuildPad()
       if shown then
         button:SetPoint("TOPLEFT", EDGE + GAP / 2 + at % columns * cellW, -(HEAD + GAP / 2 + math.floor(at / columns) * cellH))
         button:Fit(bw, bh)
-        local top = button.note:GetText() ~= "" and bh >= 36 and 12 or 0
+        local top = button.key and bh >= 36 and 12 or 0
         button.note:SetShown(top > 0)
         Place(button.note, 5, 5, bw - 10, 12)
         Place(button.text, 5, 2 + top, bw - 10, bh - 4 - top)
@@ -445,7 +445,7 @@ local function BuildPad()
       if sound then
         used = used + 1
         local button, key = buttons[used], GetBindingKey("OLEGVERSO_SLOT_" .. slot)
-        button.sound, button.slot = sound, slot
+        button.sound, button.slot, button.key = sound, slot, key
         button.text:SetText(sound.title)
         button.note:SetText(key and GetBindingText(key) or "")
       end

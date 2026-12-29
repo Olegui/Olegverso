@@ -89,7 +89,7 @@ local function Widget(kind)
   return w
 end
 function METHODS:SetText(text) assert(type(text) == "string"); self.label = text end
-function METHODS:GetText() return self.label end
+function METHODS:GetText() if self.kind == "FontString" and self.label == "" then return nil end return self.label end -- como no jogo
 function METHODS:GetValue() return self.value or 0 end
 function METHODS:SetValue(value)
   value = math.max(0, math.min(value, self.max or 0))
@@ -628,6 +628,11 @@ Capture(2).scripts.OnMouseDown(cap, "Button4"); assert(keymap.BUTTON4 == "OLEGVE
 Capture(2); combat = true; cap.scripts.OnEvent(cap); assert(not cap.shown); Capture(2); assert(not cap.shown and ns.status:find("combate")); combat = false
 Click(Slot(2), "RightButton"); menus.context.items["Tirar a tecla"].pick(); assert(not keymap.BUTTON4 and Slot(2).note.label == "")
 Click(Slot(3), "RightButton"); menus.context.items["Tirar dos favoritos"].pick(); assert(not db.slots[3] and not keymap["ALT-2"] and not Slot(3)) -- a tecla sai junto
+
+-- O texto fica no meio do botão; só desce se houver tecla em cima.
+pad:SetSize(210, 200); keymap["ALT-9"] = "OLEGVERSO_SLOT_5"; pad.Refresh()
+local function Middle(button) return -button.text.y + button.text.h / 2 - button.h / 2 end
+assert(Slot(2).h >= 36 and Middle(Slot(2)) == 0 and not Slot(2).note.shown); assert(Middle(Slot(5)) == 6 and Slot(5).note.shown); keymap["ALT-9"] = nil
 
 -- Formatos: ninguém fora da janela nem por cima do outro; o que não cabe aparece ao rolar.
 for _, count in ipairs({ 1, 3, 10, ns.SLOTS }) do

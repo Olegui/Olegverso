@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Corrigido: no soundpad, o nome dos favoritos sem tecla ficava abaixo do meio do botão.
+
 ## 1.3.0
 
 - Soundpad: os seus favoritos numa janela pequena, para deixar na tela. O botão ao lado do fechar troca a janela pelo soundpad, e o soundpad tem um que faz o contrário. Arraste para mudar de lugar e puxe o canto para mudar o tamanho; os botões se ajustam. Ele lembra o lugar e, se estava aberto, volta na próxima vez que você entrar. Nas configurações, escolha a opacidade com o mouse fora e se ela vai a 100% com o mouse em cima.
