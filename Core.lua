@@ -75,7 +75,23 @@ function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
   end
 end
 
+-- Fora da janela, o jogo corta o áudio e não retoma na volta. Por isso o som em segundo plano fica ligado enquanto
+-- um áudio toca. db.background guarda a escolha do jogador, para desfazer mesmo se o jogo fechar no meio.
+local BACKGROUND = "Sound_EnableSoundWhenGameIsInBG"
+local function KeepInBackground()
+  if C_CVar.GetCVar(BACKGROUND) ~= "0" then return end
+  db.background = "0"
+  C_CVar.SetCVar(BACKGROUND, "1")
+end
+
+local function RestoreBackground()
+  if not db.background then return end
+  C_CVar.SetCVar(BACKGROUND, db.background)
+  db.background = nil
+end
+
 local function StopLocal()
+  RestoreBackground()
   if handle then StopSound(handle) end
   for _, layer in ipairs(layers) do StopSound(layer) end
   wipe(layers)
@@ -137,6 +153,8 @@ function ns.PlayLocal(ref, from)
     end
     handle, playingFrom, layers = new, from, extra
     ns.current = { ref = ref, from = from, ends = GetTime() + sound.seconds, file = file }
+    KeepInBackground() -- só depois de tocar: um áudio que chega com o jogo fora da tela segue a escolha do jogador
+    C_Timer.After(sound.seconds + 0.5, function() if handle == new then RestoreBackground() end end)
     if from then ns.OnReceive() end
   else
     Status("O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume.")
@@ -287,7 +305,7 @@ end
 
 local function ChatOutdated()
   for _, entry in ipairs(ns.Outdated()) do
-    Chat("Versão nova de " .. entry.name .. ": " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge.")
+    Chat("Versão nova de " .. entry.name .. ": " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge ou pelo GitHub (github.com/Olegui).")
   end
 end
 
@@ -460,6 +478,7 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("CHAT_MSG_ADDON")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("GROUP_JOINED")
+frame:RegisterEvent("PLAYER_LOGOUT")
 for _, trigger in ipairs(ns.TRIGGERS) do
   if trigger.event then
     eventTrigger[trigger.event] = trigger.key
@@ -478,6 +497,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
     ns.db = db
     ns.FixVolume()
+    RestoreBackground()
     LibStub("LibDBIcon-1.0"):Register("Olegverso", LibStub("LibDataBroker-1.1"):NewDataObject("Olegverso", {
       type = "launcher",
       icon = "Interface\\AddOns\\Olegverso\\Art\\Icon.tga",
@@ -502,6 +522,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
       SayVersions("GUILD")
       if db.seenNews ~= ns.NEWS.version then ns.ShowNews() end
     end)
+  elseif event == "PLAYER_LOGOUT" then
+    RestoreBackground()
   elseif event == "GROUP_JOINED" then
     C_Timer.After(3, function() SayVersions("GROUP") end)
   else

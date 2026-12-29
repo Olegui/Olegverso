@@ -30,7 +30,9 @@ const files = readdirSync(source, { withFileTypes: true })
 	.map((entry) => entry.name);
 if (!files.length) throw new Error(`Nenhum áudio em ${source}`);
 
-const folder = `Olegverso_${packId.replace(/-/g, "_")}`;
+const wanted = `Olegverso_${packId.replace(/-/g, "_")}`;
+// Uma pasta que já existe mantém as maiúsculas que tem.
+const folder = readdirSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..")).find((name) => name.toLowerCase() === wanted.toLowerCase()) ?? wanted;
 // O pacote mora ao lado do addon, no repositório dele: só Pack.lua, ids.json e Sounds são gerados de novo.
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "..", folder);
 // Conteúdo do áudio -> id: renomear o arquivo muda só o nome na tela. Favoritos, automáticos e quem tem o pacote antigo seguem valendo.

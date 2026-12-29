@@ -262,6 +262,20 @@ ns.PlayLocal(A); PlaySoundFile = play; assert(#played == 46 and stopped == 46 an
 -- Na fila, um som que o jogo recusa é pulado na hora, mesmo com outro tocando antes.
 function PlaySoundFile(file, ...) if file:find("babuino", 1, true) then return false end return play(file, ...) end
 Reset(); ns.PlayQueue({ A, B }); PlaySoundFile = play; assert(#played == 46 and ns.current.ref == B)
+-- Fora da janela, o jogo corta o áudio e não retoma: o som em segundo plano fica ligado só enquanto um toca.
+do
+  local BG = "Sound_EnableSoundWhenGameIsInBG"
+  local function Is(value, saved) assert(cvars[BG] == value and db.background == saved, tostring(cvars[BG]) .. " " .. tostring(db.background)) end
+  Olegverso.StopAll(); cvars[BG] = "0"
+  ns.PlayLocal(A); Is("1", "0"); Tick(ns.sounds[A].seconds + 1); Is("0") -- acabou
+  ns.PlayLocal(A); Olegverso.StopAll(); Is("0") -- parou
+  ns.PlayLocal(A); Tick(ns.sounds[A].seconds - 0.1); ns.PlayLocal(A); Tick(1); Is("1", "0"); Olegverso.StopAll(); Is("0") -- o fim do anterior não desliga o do novo
+  PlaySoundFile = function() return false end; ns.PlayLocal(A); PlaySoundFile = play; Is("0") -- o jogo recusou
+  ns.PlayLocal(A); Event("PLAYER_LOGOUT"); Is("0")
+  cvars[BG], db.background = "1", "0"; Event("ADDON_LOADED", "Olegverso"); Is("0") -- o jogo fechou no meio
+  cvars[BG] = "1"; ns.PlayLocal(A); Is("1"); Olegverso.StopAll(); Is("1") -- quem já deixa ligado
+  cvars[BG] = nil
+end
 -- Um volume salvo que não existe mais volta ao normal.
 db.volume = 400; ns.FixVolume(); assert(db.volume == 100); db.volume = 1000; ns.FixVolume(); assert(db.volume == 1000)
 Olegverso.StopAll(); ns.SetVolume(200); cvars.Sound_MasterVolume = "0.5"

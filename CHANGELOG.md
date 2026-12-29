@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4
+
+- Corrigido: com o "Som em segundo plano" do jogo desligado, o áudio ficava mudo ao sair da janela e voltar. Agora ele toca até o fim. Enquanto ele toca, os outros sons do jogo também tocam em segundo plano; depois, a opção volta ao que você escolheu.
+- O aviso de versão nova no chat cita também o GitHub.
+
 ## 1.3.3
 
 - Com mais de um pacote instalado, uma coluna de ícones separa os áudios de cada um. O primeiro ícone junta todos.
