@@ -8,7 +8,7 @@
 
 A soundboard for **World of Warcraft: Forever**. Click a sound and everyone in your group or guild who has the addon and the same sound pack hears it too.
 
-The addon has no sounds of its own: it needs a **sound pack**, which is a separate addon. The window is in Portuguese.
+The addon has no sounds of its own: it needs a **sound pack**, which is a separate addon. It uses the language of your game, in every language WoW has.
 
 ### Features
 
@@ -23,7 +23,7 @@ The addon has no sounds of its own: it needs a **sound pack**, which is a separa
 - **Online:** a separate window lists who in your group and guild has the addon running right now, and their version.
 - **Your choice:** mute people, or turn off the group or the guild.
 - **End of fight:** one sound for when you are the top damage and one for the top healing in your group, and the chat says who it was. Bosses only or every fight; on bosses it can also play for the group or raid.
-- **What's new:** after an update, a window tells you what changed. To see it again, `/ov novidades`.
+- **What's new:** after an update, a window tells you what changed and lists the new sounds of your packs, with a button to listen. To see it again, `/ov novidades`.
 - **New version:** the chat and the window tell you when someone in your guild or group already has a newer one. Sounds only play between people on 1.1.4 or newer.
 
 No audio travels through the game: only the name of the sound does, and each player hears their own copy of the file.
@@ -89,7 +89,7 @@ Only share sounds that you have the right to share, and ask people before using 
 
 Uma mesa de som para o **World of Warcraft: Forever**. Clique em um áudio e quem está no seu grupo ou na sua guilda, com o addon e o mesmo pacote de áudios, ouve também.
 
-O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é um addon à parte.
+O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é um addon à parte. A janela usa o idioma do seu jogo, em todos os idiomas do WoW.
 
 ### Recursos
 
@@ -104,7 +104,7 @@ O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é
 - **Online:** uma janela separada lista quem do grupo e da guilda está com o addon ligado agora, e a versão de cada um.
 - **Você decide:** silencie pessoas ou desligue o grupo ou a guilda.
 - **Fim da luta:** um som para quando você for o top de dano e outro para o top de cura do grupo, e o chat diz quem foi. Só em chefes ou em todos os combates; nos chefes, pode tocar também para o grupo ou a raid.
-- **Novidades:** depois de atualizar, uma janela conta o que mudou. Para ver de novo, `/ov novidades`.
+- **Novidades:** depois de atualizar, uma janela conta o que mudou e lista os áudios novos dos seus pacotes, com um botão para ouvir. Para ver de novo, `/ov novidades`.
 - **Versão nova:** o addon avisa no chat e na janela quando alguém da guilda ou do grupo já tem uma mais nova. Os sons só tocam entre quem tem a 1.1.4 ou mais nova.
 
 O áudio não viaja pelo jogo: só vai o nome do som, e cada um ouve o arquivo que tem.

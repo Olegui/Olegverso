@@ -174,7 +174,11 @@ UnitClass = function() return "Classe", class end
 IsInInstance = function() return place ~= "none", place end
 UnitGroupRolesAssigned = function() return role end
 
+local locale = "ptBR"
+GetLocale = function() return locale end
+local function LoadLocales(ns) for file in io.open("Olegverso.toc"):read("*a"):gmatch("Locales\\(%w+)%.lua") do assert(loadfile("Locales/" .. file .. ".lua"))("Olegverso", ns) end end
 local ns = {}
+LoadLocales(ns)
 assert(loadfile("Core.lua"))("Olegverso", ns)
 local events = frames[1]
 local function Event(...) events.scripts.OnEvent(events, ...) end
@@ -504,6 +508,7 @@ Reset()
 Reset(); Olegverso.PlaySlot(1); Is(printed, "O favorito 1 está vazio"); db.slots[1] = A; Olegverso.PlaySlot(1); Is(sent, A)
 
 assert(ns.Fold(" VOCÊ é, Ruim! ") == "voce-e-ruim" and ns.Fold("ÇÃÕÍÚ") == "caoiu")
+assert(ns.Fold("Привет, МИР Ё") == "привет-мир-ё" and ns.Fold("소리 “팩”") == "소리-팩" and ns.Fold("音效") == "音效") -- a busca também vale em outros alfabetos
 
 -- Janela: monta, escolhe pessoa, rola, busca sem acento, acende, enche os favoritos e abre todos os menus.
 SlashCmdList.OLEGVERSO(""); assert(OlegversoFrame:IsShown())
@@ -746,6 +751,20 @@ for file in toc:gmatch("[%w%-%.\\]+%.lua") do assert(io.open((file:gsub("\\", "/
 assert(not OlegversoNews)
 local old = OlegversoDB; OlegversoDB = nil; Event("ADDON_LOADED", "Olegverso"); assert(OlegversoDB.seenNews == ns.NEWS.version)
 OlegversoDB = old; Event("ADDON_LOADED", "Olegverso"); assert(ns.db == db)
+do -- Áudios novos de um pacote: recém-instalado não abre as notas; atualizado abre, e cada um toca só para mim.
+  version.Olegverso_nov = "1.0.0"
+  Olegverso.RegisterPack("nov", "Nov", "Interface\\AddOns\\Olegverso_nov\\Sounds\\", { { "velho", "Ana", "Velho", 2 }, { "novo", "Ana", "Novo", 2, true } })
+  Event("PLAYER_LOGIN"); Tick(10); assert(not OlegversoNews and db.seenPacks.nov == "1.0.0")
+  version.Olegverso_nov = "1.0.1"; Event("PLAYER_LOGIN"); Tick(10); assert(OlegversoNews.shown and db.seenPacks.nov == "1.0.0")
+  assert(Written("Áudios novos: Nov 1.0.1") and Written("Ana - Novo") and not Written("Ana - Velho"))
+  local play; for _, w in ipairs(frames) do if w.ref == "nov/novo" then play = w end end
+  local function Draw() OlegversoNews.scripts.OnUpdate(OlegversoNews, 0.01) end
+  Reset(); Click(play); Is(played, "novo.ogg"); assert(#sent == 0); Draw(); assert(play.lit)
+  Click(play); Draw(); assert(not play.lit and #sent == 0 and #played == 1)
+  OlegversoNews:Hide(); assert(db.seenPacks.nov == "1.0.1"); Event("PLAYER_LOGIN"); Tick(10); assert(not OlegversoNews.shown)
+  for _, id in ipairs({ "novo", "velho" }) do ns.sounds["nov/" .. id] = nil; ns.list[#ns.list] = nil end
+  ns.packs[#ns.packs] = nil; db.seenPacks.nov = nil
+end
 db.seenNews = nil; Event("PLAYER_LOGIN"); Tick(10); assert(OlegversoNews.shown and Written(ns.NEWS[1][1])); assert(db.seenNews == nil)
 OlegversoNews:Hide(); assert(db.seenNews == ns.NEWS.version); Event("PLAYER_LOGIN"); Tick(10); assert(not OlegversoNews.shown)
 SlashCmdList.OLEGVERSO("novidades"); assert(OlegversoNews.shown); OlegversoNews:Hide()
@@ -770,7 +789,7 @@ end
 local function Ref() local count, one = Pads(); return count, one and one.sound.ref end
 db.person, db.packId = nil, "sumiu"
 local rail = Reopen(); assert(rail[1].ring.shown and rail[1].layers.shown and rail[2].text.label == "C" and rail[3].text.label == "Ó" and not rail[4].shown)
-assert(Named("Todos", true).note.label == tostring(total + 3) and Named("Boba", true).note.label == "6")
+assert(Named("Todos", true).note.label == tostring(total + 3) and Named("Boba", true).note.label == "7")
 Click(rail[3]); assert(rail[3].ring.shown and not rail[1].ring.shown and db.packId == "outro" and Named("Todos", true).note.label == "3" and Pads() == 3)
 Search("cerebro"); assert(Pads() == 0 and Written("Nenhum áudio com esse nome neste pacote.")); Search("")
 Click(Named("Zeca", true)); assert(select(2, Ref()) == "outro/zeca-um" and Pads() == 1)
@@ -812,5 +831,45 @@ do
   OlegversoFrame.rail.scripts.OnHide(OlegversoFrame.rail); assert(db.packOrder[3] == "terceiro") -- fechou no meio
   Click(rail[4]); assert(db.packId == "terceiro" and rail[4].ring.shown); db.packOrder = { "terceiro", "sumiu", "outro" }
   rail = Reopen(); assert(Order() == "*toc" and rail[2].ring.shown) -- o que não está na ordem salva vai para o fim
+end
+-- Idiomas: cada um tem todas as frases do código, com os mesmos campos na mesma ordem, e nenhuma sobrando; e o addon abre inteiro.
+do
+  local keys, count = {}, 0
+  for _, file in ipairs({ "Core", "Vitals", "Fight", "News", "Window" }) do
+    for key in io.open(file .. ".lua"):read("*a"):gmatch('L(%b[])') do
+      if key:sub(2, 2) == '"' then key = loadstring("return " .. key:sub(2, -2))(); if not keys[key] then keys[key], count = true, count + 1 end end
+    end
+  end
+  assert(count > 190, count)
+  local function Fields(text) local list = {}; for field in text:gsub("%%%%", ""):gmatch("%%[sd]") do list[#list + 1] = field end; return table.concat(list) end
+  for _, name in ipairs({ "enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ruRU", "zhCN", "zhTW" }) do
+    locale = name
+    assert(toc:find("## Notes-" .. name .. ": ", 1, true) or name == "enUS", name)
+    local own = { L = {} }
+    for _, file in ipairs(name == "esMX" and { "esES", "esMX" } or { name }) do
+      local env = setmetatable({ setmetatable = function(t) return t end }, { __index = _G }) -- sem a volta para o português
+      setfenv(assert(loadfile("Locales/" .. file .. ".lua")), env)("Olegverso", own)
+    end
+    for key in pairs(keys) do assert(own.L[key], name .. " sem: " .. key); assert(Fields(key) == Fields(own.L[key]), name .. ": " .. own.L[key]) end
+    for key in pairs(own.L) do assert(keys[key], name .. " sobrando: " .. key) end
+
+    local other = {}
+    for i = #frames, 1, -1 do frames[i] = nil end
+    wipe(menus); OlegversoOnline, OlegversoNews, OlegversoIcons = nil, nil, nil
+    LoadLocales(other)
+    for _, file in ipairs({ "Core", "Vitals", "Fight", "Art", "News", "Window" }) do assert(loadfile(file .. ".lua"))("Olegverso", other) end
+    assert(loadfile("../Olegverso_contrato/Pack.lua"))()
+    Olegverso.RegisterPack("outro", "Outro", "Interface\\AddOns\\Olegverso_outro\\Sounds\\", { { "solto", "Outros", "Solto", 1 } }) -- sem o arquivo baixo
+    OlegversoDB = { slots = { A } }
+    frames[1].scripts.OnEvent(frames[1], "ADDON_LOADED", "Olegverso")
+    SlashCmdList.OLEGVERSO(""); SlashCmdList.OLEGVERSO("novidades"); SlashCmdList.OLEGVERSO("teste"); other.ShowPad(true)
+    Click(OlegversoFrame.rail.buttons[2], "RightButton"); Click(Named(other.L["Online"])); Tick(6)
+    other.Receive("Olegverso2", A, "PARTY", "Ana-Reino"); OlegversoFrame.scripts.OnUpdate(OlegversoFrame, 1); Olegverso.StopAll(); Tick(20)
+    other.Send(A, "GROUP"); other.Send(B, "GROUP"); other.SetVolume(200); Olegverso.PlaySlot(4); Olegverso.StopAll()
+    OlegversoFrame.ShowConfig(true)
+    for _, menu in ipairs({ unpack(menus) }) do menu.build(menu.button, Widget("Menu")) end
+    for _, w in ipairs({ unpack(frames) }) do if w.shown and w.scripts.OnEnter then w.scripts.OnEnter(w) end end
+    if Measure then Measure(name, frames) end
+  end
 end
 print_("ok: " .. total .. " sons")

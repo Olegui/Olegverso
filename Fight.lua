@@ -1,6 +1,7 @@
 -- Fim da luta: quem foi o top de dano e o de cura. No Forever o registro de combate é proibido para
 -- addons; os números vêm do medidor do próprio jogo, que os esconde enquanto a luta dura.
 local _, ns = ...
+local L = ns.L
 local NotSecret = ns.NotSecret
 
 local MIN_FIGHT = 10 -- lutas mais curtas (s) não contam, a não ser as de chefe
@@ -28,7 +29,7 @@ local function Top(kind)
 end
 
 local function Describe(label, top)
-  return label .. ": " .. top.name .. " (" .. BreakUpLargeNumbers(math.floor(top.rate + 0.5)) .. " por segundo)"
+  return L["%s: %s (%s por segundo)"]:format(label, top.name, BreakUpLargeNumbers(math.floor(top.rate + 0.5)))
 end
 
 -- Quem morre sai de combate antes dos outros: a luta só acaba quando ninguém por perto está nela.
@@ -50,7 +51,7 @@ end
 -- O chat diz quem foi; o som é só de quem ficou no topo, e é ele quem manda para o grupo.
 local function Announce(damage, heal, isBoss)
   local refs = {}
-  for _, entry in ipairs({ { "topDamage", "Top de dano", damage }, { "topHeal", "Top de cura", heal } }) do
+  for _, entry in ipairs({ { "topDamage", L["Top de dano"], damage }, { "topHeal", L["Top de cura"], heal } }) do
     local ref, top = Ref(entry[1]), entry[3]
     if ref and top then
       ns.Chat(Describe(entry[2], top))
@@ -100,9 +101,9 @@ end
 function ns.PrintTop()
   local damageOk, damage = Top("DamageDone")
   local healOk, heal = Top("HealingDone")
-  if not damageOk or not healOk then return ns.Chat("Top da última luta: o jogo não liberou os números agora.") end
-  ns.Chat("Top da última luta. " .. (damage and Describe("Dano", damage) or "Dano: ninguém")
-    .. ". " .. (heal and Describe("Cura", heal) or "Cura: ninguém") .. ".")
+  if not damageOk or not healOk then return ns.Chat(L["Top da última luta: o jogo não liberou os números agora."]) end
+  ns.Chat(L["Top da última luta."] .. " " .. (damage and Describe(L["Dano"], damage) or L["Dano: ninguém"])
+    .. ". " .. (heal and Describe(L["Cura"], heal) or L["Cura: ninguém"]) .. ".")
 end
 
 local frame = CreateFrame("Frame")

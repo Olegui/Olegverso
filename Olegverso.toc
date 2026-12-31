@@ -2,9 +2,18 @@
 ## Title: Olegverso
 ## Notes: A soundboard for your group and guild. Needs a sound pack. Open with /ov.
 ## Notes-ptBR: Uma mesa de som para o seu grupo e a sua guilda. Precisa de um pacote de áudios. Abra com /ov.
+## Notes-deDE: Ein Soundboard für deine Gruppe und Gilde. Benötigt ein Soundpaket. Öffnen mit /ov.
+## Notes-esES: Una mesa de sonidos para tu grupo y tu hermandad. Necesita un paquete de audios. Se abre con /ov.
+## Notes-esMX: Una mesa de sonidos para tu grupo y tu hermandad. Necesita un paquete de audios. Se abre con /ov.
+## Notes-frFR: Une table de sons pour ton groupe et ta guilde. Un pack de sons est nécessaire. Ouvre avec /ov.
+## Notes-itIT: Una soundboard per il tuo gruppo e la tua gilda. Serve un pacchetto di suoni. Si apre con /ov.
+## Notes-koKR: 파티와 길드를 위한 사운드보드입니다. 소리 팩이 필요합니다. /ov로 엽니다.
+## Notes-ruRU: Звуковая панель для вашей группы и гильдии. Нужен набор звуков. Открыть: /ov.
+## Notes-zhCN: 为你的队伍和公会准备的音效板。需要音效包。输入/ov打开。
+## Notes-zhTW: 為你的隊伍和公會準備的音效板。需要音效包。輸入/ov開啟。
 ## Author: Oleg (assantech.com.br)
 ## Category: Assan
-## Version: 1.3.6
+## Version: 1.3.7
 ## SavedVariables: OlegversoDB
 ## AddonCompartmentFunc: Olegverso_Toggle
 ## IconTexture: Interface\AddOns\Olegverso\Art\Icon.tga
@@ -13,6 +22,16 @@ Libs\LibStub.lua
 Libs\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0.lua
+Locales\enUS.lua
+Locales\deDE.lua
+Locales\esES.lua
+Locales\esMX.lua
+Locales\frFR.lua
+Locales\itIT.lua
+Locales\koKR.lua
+Locales\ruRU.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
 Core.lua
 Vitals.lua
 Fight.lua

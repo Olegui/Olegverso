@@ -1,7 +1,7 @@
 // Gera um pacote de áudios (um addon à parte) a partir de uma pasta de sons.
 // Uso: node tools/pack.mjs "<pasta dos áudios>" "<nome da guilda>"   (precisa de ffmpeg no PATH)
 // "Pessoa - Frase.mp3" vira o som "Frase" no grupo "Pessoa". A pasta original só é lida.
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -106,12 +106,19 @@ if (!existsSync(toc)) writeFileSync(toc, [
 	"Pack.lua",
 	"",
 ].join("\n"));
+// Novo: não estava no Pack.lua da última versão publicada (tag). As notas do addon mostram esses com um botão de ouvir.
+const git = (...args) => execFileSync("git", ["-C", out, ...args], { encoding: "utf8" });
+const tag = existsSync(join(out, ".git")) && git("tag", "--sort=-v:refname").split("\n")[0].trim();
+const old = tag ? new Set([...git("show", `${tag}:Pack.lua`).matchAll(/^ {2}\{ "([^"]+)"/gm)].map((row) => row[1])) : null;
+const fresh = old ? sounds.filter((sound) => !old.has(sound.id)) : [];
+
 writeFileSync(idsFile, `${JSON.stringify(ids, null, "\t")}\n`);
 writeFileSync(join(out, "Pack.lua"), [
 	"-- Gerado por tools/pack.mjs. Não edite: mude a pasta dos áudios e gere de novo.",
 	`Olegverso.RegisterPack(${lua(packId)}, ${lua(guild)}, ${lua(`Interface\\AddOns\\${folder}\\Sounds\\`)}, {`,
-	...sounds.map((s) => `  { ${lua(s.id)}, ${lua(s.group)}, ${lua(s.title)}, ${s.seconds.toFixed(1)} },`),
+	...sounds.map((s) => `  { ${lua(s.id)}, ${lua(s.group)}, ${lua(s.title)}, ${s.seconds.toFixed(1)}${fresh.includes(s) ? ", true" : ""} },`),
 	"}, true)",
 	"",
 ].join("\n"));
-console.log(`${folder}: ${sounds.length} áudios`);
+console.log(`${folder}: ${sounds.length} áudios, ${fresh.length} novos${tag ? ` desde a ${tag}` : ""}`);
+for (const sound of fresh) console.log(`- ${sound.name}`); // para as notas do release

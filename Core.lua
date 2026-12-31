@@ -1,6 +1,7 @@
 -- Lógica do Olegverso: pacotes de áudio, envio para o grupo ou a guilda e sons automáticos.
 -- O áudio não viaja pelo jogo: só vai o nome do som, e cada um toca o arquivo que tem.
 local ADDON_NAME, ns = ...
+local L = ns.L
 
 local PREFIX = "Olegverso" -- versões e Online: todas as versões do addon se entendem aqui
 local SOUND_PREFIX = "Olegverso2" -- sons e Parar: até a 1.1.3 iam no outro, sem as regras do top e do healer, e são ignorados
@@ -17,14 +18,14 @@ ns.VOLUMES = { 20, 40, 60, 80, 100, 150, 200, 300, 500, 1000 }
 local QUIET_COPIES = { [20] = 1, [40] = 3, [60] = 6, [80] = 10 }
 local COPIES = { [150] = 2, [200] = 4, [300] = 8, [500] = 16, [1000] = 46 }
 ns.TRIGGERS = {
-  { key = "dead", event = "PLAYER_DEAD", label = "Quando eu morrer" },
-  { key = "level", event = "PLAYER_LEVEL_UP", label = "Quando eu subir de nível" },
-  { key = "combat", event = "PLAYER_REGEN_DISABLED", label = "Quando eu entrar em combate" },
-  { key = "invite", event = "PARTY_INVITE_REQUEST", label = "Quando me convidarem para um grupo" },
-  { key = "mana", label = "Quando a mana ficar baixa", healer = true },
-  { key = "health", label = "Quando a vida cair a 35%" },
-  { key = "topDamage", label = "Quando eu for o top de dano", fight = true },
-  { key = "topHeal", label = "Quando eu for o top de cura", fight = true },
+  { key = "dead", event = "PLAYER_DEAD", label = L["Quando eu morrer"] },
+  { key = "level", event = "PLAYER_LEVEL_UP", label = L["Quando eu subir de nível"] },
+  { key = "combat", event = "PLAYER_REGEN_DISABLED", label = L["Quando eu entrar em combate"] },
+  { key = "invite", event = "PARTY_INVITE_REQUEST", label = L["Quando me convidarem para um grupo"] },
+  { key = "mana", label = L["Quando a mana ficar baixa"], healer = true },
+  { key = "health", label = L["Quando a vida cair a 35%"] },
+  { key = "topDamage", label = L["Quando eu for o top de dano"], fight = true },
+  { key = "topHeal", label = L["Quando eu for o top de cura"], fight = true },
 }
 
 ns.sounds = {} -- "pacote/som" -> som
@@ -61,10 +62,12 @@ ns.Chat = Chat
 
 Olegverso = {}
 
--- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos }, ... }; quiet: tem os arquivos "_baixo".
+-- Chamado pelo Pack.lua de cada pacote. sounds = { { id, grupo, título, segundos, novo }, ... }; novo: entrou nesta versão
+-- do pacote; quiet: tem os arquivos "_baixo".
 function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
-  names[path:match("AddOns\\([^\\]+)")] = packName
-  ns.packs[#ns.packs + 1] = { id = packId, name = packName, count = #sounds }
+  local folder, new = path:match("AddOns\\([^\\]+)"), {}
+  names[folder] = packName
+  ns.packs[#ns.packs + 1] = { id = packId, name = packName, count = #sounds, folder = folder, new = new }
   for _, row in ipairs(sounds) do
     local sound = {
       ref = packId .. "/" .. row[1], id = row[1], packId = packId, pack = packName,
@@ -73,6 +76,7 @@ function Olegverso.RegisterPack(packId, packName, path, sounds, quiet)
     }
     ns.sounds[sound.ref] = sound
     ns.list[#ns.list + 1] = sound
+    if row[5] then new[#new + 1] = sound end
   end
 end
 
@@ -124,7 +128,7 @@ end
 function ns.SetVolume(volume)
   db.volume = volume
   for _, sound in ipairs(ns.list) do
-    if volume < 100 and not sound.quiet then return Status("Atualize o pacote " .. sound.pack .. " para o volume valer nele.") end
+    if volume < 100 and not sound.quiet then return Status(L["Atualize o pacote %s para o volume valer nele."]:format(sound.pack)) end
   end
   local current, later = ns.current, false
   if current and current.ends > GetTime() then
@@ -136,7 +140,7 @@ function ns.SetVolume(volume)
     while #layers + 1 > copies do StopSound(table.remove(layers)) end
     later = later or #layers + 1 < copies
   end
-  Status("Volume em " .. ns.Percent() .. "." .. (later and " Vale a partir do próximo áudio." or ""))
+  Status((later and L["Volume em %s. Vale a partir do próximo áudio."] or L["Volume em %s."]):format(ns.Percent()))
 end
 
 -- Um som novo corta o anterior. from: quem mandou, se não fui eu.
@@ -160,7 +164,7 @@ function ns.PlayLocal(ref, from)
     if from then ns.OnReceive() end
   else
     RestoreBackground()
-    Status("O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume.")
+    Status(L["O jogo não tocou o áudio. Reinicie o jogo se o pacote for novo, ou confira o volume."])
   end
   return ok
 end
@@ -219,7 +223,7 @@ end
 function ns.StopHere()
   pending = nil
   StopLocal()
-  Status("Você parou o som, só para você.")
+  Status(L["Você parou o som, só para você."])
 end
 
 -- Para tudo aqui e, nos outros, só o que eu mandei e ainda estaria tocando.
@@ -229,8 +233,8 @@ function Olegverso.StopAll()
   for target, ends in pairs(sentUntil) do
     local channel = ends > GetTime() and Channel(target)
     if channel then
-      Status(Notify(STOP, channel) and "Você parou o som, aqui e para quem recebeu."
-        or "O jogo bloqueou o aviso agora: quem recebeu ouve o som até o fim.")
+      Status(Notify(STOP, channel) and L["Você parou o som, aqui e para quem recebeu."]
+        or L["O jogo bloqueou o aviso agora: quem recebeu ouve o som até o fim."])
     end
   end
   wipe(sentUntil)
@@ -242,28 +246,28 @@ function ns.Send(ref, target)
   if not sound then return end
   target = target or db.target
   if target == "SELF" then
-    if ns.PlayLocal(ref) then Status("Só você ouviu " .. sound.title .. ".") end
+    if ns.PlayLocal(ref) then Status(L["Só você ouviu %s."]:format(sound.title)) end
     return
   end
   local guild, channel = target == "GUILD", Channel(target)
   if not channel then
-    if ns.PlayLocal(ref) then Status((guild and "Sem guilda" or "Sem grupo") .. ": só você ouviu " .. sound.title .. ".") end
+    if ns.PlayLocal(ref) then Status((guild and L["Sem guilda: só você ouviu %s."] or L["Sem grupo: só você ouviu %s."]):format(sound.title)) end
     return
   end
   local wait = nextSend - GetTime()
   if wait > 0 then
-    Status(string.format("Espere %d s para mandar outro som.", math.ceil(wait)))
+    Status(L["Espere %d s para mandar outro som."]:format(math.ceil(wait)))
     return
   end
   local sent = Notify(ref, channel)
   if sent then
     nextSend = GetTime() + db.gap
     sentUntil[target] = GetTime() + sound.seconds
-    Chat("Você enviou para " .. (guild and "a guilda" or "o grupo") .. ": " .. sound.title)
+    Chat((guild and L["Você enviou para a guilda: %s"] or L["Você enviou para o grupo: %s"]):format(sound.title))
   end
   if ns.PlayLocal(ref) then
-    Status(sent and "Você tocou " .. sound.title .. (guild and " para a guilda." or " para o grupo.")
-      or "O jogo bloqueou o envio agora: só você ouviu " .. sound.title .. ".")
+    Status((not sent and L["O jogo bloqueou o envio agora: só você ouviu %s."]
+      or guild and L["Você tocou %s para a guilda."] or L["Você tocou %s para o grupo."]):format(sound.title))
   end
 end
 
@@ -271,7 +275,7 @@ function Olegverso.PlaySlot(slot)
   if db.slots[slot] then
     ns.Send(db.slots[slot])
   else
-    Chat("O favorito " .. slot .. " está vazio. Clique com o botão direito em um áudio e marque Favorito.")
+    Chat(L["O favorito %d está vazio. Clique com o botão direito em um áudio e marque Favorito."]:format(slot))
   end
 end
 
@@ -292,6 +296,22 @@ local function Number(version)
 end
 
 local function Mine(folder) return C_AddOns.GetAddOnMetadata(folder, "Version") end
+ns.Mine = Mine
+
+-- Há notas a mostrar: o addon mudou de versão, ou um pacote mudou e trouxe áudios. Um pacote recém-instalado não conta.
+local function Unseen()
+  local unseen = db.seenNews ~= ns.NEWS.version
+  for _, pack in ipairs(ns.packs) do
+    local seen, mine = db.seenPacks[pack.id], Mine(pack.folder)
+    if seen and seen ~= mine and #pack.new > 0 then unseen = true else db.seenPacks[pack.id] = mine end
+  end
+  return unseen
+end
+
+function ns.SawNews()
+  db.seenNews = ns.NEWS.version
+  for _, pack in ipairs(ns.packs) do db.seenPacks[pack.id] = Mine(pack.folder) end
+end
 
 -- O addon e os pacotes daqui: { { name, mine, newest }, ... }, o addon primeiro. newest: só se houver uma mais nova.
 function ns.Versions()
@@ -299,7 +319,7 @@ function ns.Versions()
   for folder, name in pairs(names) do
     local mine, newest = Number(Mine(folder)), Number(db.newest[folder])
     if mine then
-      if folder ~= ADDON_NAME then name = "pacote " .. name end -- há um pacote com o nome do addon
+      if folder ~= ADDON_NAME then name = L["pacote %s"]:format(name) end -- há um pacote com o nome do addon
       list[#list + 1] = { name = name, mine = Mine(folder), newest = newest and newest > mine and db.newest[folder] or nil, first = folder == ADDON_NAME }
     end
   end
@@ -320,7 +340,7 @@ end
 
 local function ChatOutdated()
   for _, entry in ipairs(ns.Outdated()) do
-    Chat("Versão nova: " .. entry.name .. " " .. entry.newest .. " (a sua é " .. entry.mine .. "). Atualize pelo CurseForge ou pelo GitHub (github.com/Olegui).")
+    Chat(L["Versão nova: %s %s (a sua é %s). Atualize pelo CurseForge ou pelo GitHub (github.com/Olegui)."]:format(entry.name, entry.newest, entry.mine))
   end
 end
 
@@ -384,14 +404,14 @@ function ns.AskOnline()
   local group, guild = Channel("GROUP"), Channel("GUILD")
   local since = GetTime() - REPLY_GAP
   -- "or": um canal bloqueado não apaga quem já apareceu.
-  if group and not Notify(WHO, group) or guild and not Notify(WHO, guild) then return "O jogo bloqueou a consulta agora." end
+  if group and not Notify(WHO, group) or guild and not Notify(WHO, guild) then return L["O jogo bloqueou a consulta agora."] end
   C_Timer.After(REPLY_WAIT, function()
     for name, seen in pairs(online) do
       if seen.at < since then online[name] = nil end
     end
     if ns.OnOnline then ns.OnOnline(true) end
   end)
-  if not group and not guild then return "Você está sem grupo e sem guilda." end
+  if not group and not guild then return L["Você está sem grupo e sem guilda."] end
 end
 
 -- { { name, version }, ... }: eu primeiro, os outros por nome.
@@ -399,7 +419,7 @@ function ns.Online()
   local list = {}
   for name, seen in pairs(online) do list[#list + 1] = { name = Ambiguate(name, "short"), version = seen.version } end
   table.sort(list, function(a, b) return a.name < b.name end)
-  tinsert(list, 1, { name = "Você", version = Mine(ADDON_NAME) })
+  tinsert(list, 1, { name = L["Você"], version = Mine(ADDON_NAME) })
   return list
 end
 
@@ -425,7 +445,7 @@ function ns.Receive(prefix, text, channel, sender)
   if text == STOP then
     if playingFrom == sender then
       StopLocal()
-      Status(Ambiguate(sender, "short") .. " parou o som.")
+      Status(L["%s parou o som."]:format(Ambiguate(sender, "short")))
     end
     return
   end
@@ -438,10 +458,10 @@ function ns.Receive(prefix, text, channel, sender)
   local who = Ambiguate(sender, "short")
   local sound = ns.sounds[text]
   if not sound then
-    Chat(who .. " enviou: " .. text .. " (você não tem este áudio)")
+    Chat(L["%s enviou: %s (você não tem este áudio)"]:format(who, text))
   elseif ns.PlayLocal(text, sender) then
-    Status(who .. " tocou " .. sound.title .. ".")
-    Chat(who .. " enviou: " .. sound.title)
+    Status(L["%s tocou %s."]:format(who, sound.title))
+    Chat(L["%s enviou: %s"]:format(who, sound.title))
   end
 end
 
@@ -450,13 +470,13 @@ end
 local HEALERS = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true }
 function ns.HealerBlock()
   local _, place = IsInInstance()
-  if place ~= "party" or IsInRaid() then return "fora de masmorra" end
+  if place ~= "party" or IsInRaid() then return L["fora de masmorra"] end
   local role = NotSecret(UnitGroupRolesAssigned("player"))
   if role == "HEALER" then return end
-  if role == "TANK" or role == "DAMAGER" then return "sua função no grupo não é de healer" end
+  if role == "TANK" or role == "DAMAGER" then return L["sua função no grupo não é de healer"] end
   -- Grupo montado na mão não tem função definida: vale a opção marcada, se a classe cura.
   local _, class = UnitClass("player")
-  if not HEALERS[class] then return "sua classe não cura" end
+  if not HEALERS[class] then return L["sua classe não cura"] end
 end
 
 function ns.Fire(key)
@@ -466,9 +486,9 @@ function ns.Fire(key)
     if not trigger.ref then return end -- tirado enquanto esperava
     if key ~= "mana" or not trigger.group then return ns.PlayLocal(trigger.ref) end
     -- Só a mana do healer vai para o grupo. Dentro do intervalo entre sons, ela ainda toca para você.
-    local block = ns.HealerBlock() or nextSend > GetTime() and "ainda no intervalo entre sons"
+    local block = ns.HealerBlock() or nextSend > GetTime() and L["ainda no intervalo entre sons"]
     if not block then return ns.Send(trigger.ref, "GROUP") end -- automático nunca toca para a guilda inteira
-    if ns.PlayLocal(trigger.ref) then Status("Mana baixa: só você ouviu, " .. block .. ".") end
+    if ns.PlayLocal(trigger.ref) then Status(L["Mana baixa: só você ouviu, %s."]:format(block)) end
   end)
 end
 
@@ -480,16 +500,21 @@ for plain, accented in pairs({ a = "áàâãä", e = "éèêë", i = "íìîï",
     PLAIN["\195" .. string.char(char:byte(2) - 32)] = plain -- a maiúscula fica 32 antes
   end
 end
+-- Cirílico: a busca não diferencia maiúscula. Os outros alfabetos ficam como estão.
+for i = 0, 31 do
+  PLAIN["\208" .. string.char(144 + i)] = i < 16 and "\208" .. string.char(176 + i) or "\209" .. string.char(112 + i)
+end
+PLAIN["\208\129"] = "\209\145" -- Ё
 function ns.Fold(text)
-  text = text:gsub("[\195][\128-\191]", PLAIN):lower():gsub("[^%w]+", "-"):gsub("^%-", ""):gsub("%-$", "")
+  text = text:gsub("[\195\208][\128-\191]", PLAIN):gsub("\226[\128\129].", "-"):lower():gsub("[^%w\128-\255]+", "-"):gsub("^%-", ""):gsub("%-$", "")
   return text
 end
 
-BINDING_NAME_OLEGVERSO_TOGGLE = "Olegverso: abrir a janela"
-BINDING_NAME_OLEGVERSO_PAD = "Olegverso: mostrar o soundpad"
-BINDING_NAME_OLEGVERSO_STOP = "Olegverso: parar os sons"
+BINDING_NAME_OLEGVERSO_TOGGLE = L["Olegverso: abrir a janela"]
+BINDING_NAME_OLEGVERSO_PAD = L["Olegverso: mostrar o soundpad"]
+BINDING_NAME_OLEGVERSO_STOP = L["Olegverso: parar os sons"]
 for slot = 1, ns.SLOTS do
-  _G["BINDING_NAME_OLEGVERSO_SLOT_" .. slot] = "Olegverso: favorito " .. slot
+  _G["BINDING_NAME_OLEGVERSO_SLOT_" .. slot] = L["Olegverso: favorito %d"]:format(slot)
 end
 
 local eventTrigger = {}
@@ -512,7 +537,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
     self:UnregisterEvent("ADDON_LOADED")
     OlegversoDB = OlegversoDB or { seenNews = ns.NEWS.version } -- quem instala agora não tem novidade a ver
     db = OlegversoDB
-    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, playAway = false, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, packIcons = {}, packNames = {}, packOrder = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
+    for key, default in pairs({ volume = 100, gap = 3, manaPercent = 20, listen = true, listenGuild = true, target = "GROUP", scale = 1, toast = true, playAway = false, padShown = false, padHover = true, padAlpha = 40, minimap = { minimapPos = 195 }, slots = {}, packIcons = {}, packNames = {}, packOrder = {}, seenPacks = {}, triggers = {}, muted = {}, newest = {}, fightBoss = true, fightAll = true, fightShare = false }) do
       if db[key] == nil then db[key] = default end
     end
     ns.db = db
@@ -525,7 +550,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
       OnClick = function() Olegverso_Toggle() end,
       OnTooltipShow = function(tip)
         tip:AddLine("Olegverso")
-        tip:AddLine("Clique para abrir ou fechar. Arraste para mudar de lugar.", 1, 1, 1)
+        tip:AddLine(L["Clique para abrir ou fechar. Arraste para mudar de lugar."], 1, 1, 1)
       end,
     }), db.minimap)
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
@@ -540,7 +565,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
       ChatOutdated()
       SayVersions("GROUP")
       SayVersions("GUILD")
-      if db.seenNews ~= ns.NEWS.version then ns.ShowNews() end
+      if Unseen() then ns.ShowNews() end
     end)
   elseif event == "PLAYER_LOGOUT" then
     RestoreBackground()

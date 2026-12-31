@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.7
+
+- O addon aparece no idioma do jogo: alemão, chinês (simplificado e tradicional), coreano, espanhol, francês, inglês, italiano, português e russo. As traduções são automáticas; se algo soar estranho, avise no GitHub.
+- As notas da versão mostram os áudios novos de cada pacote atualizado, com um botão para ouvir. Só você ouve.
+- A busca acha nomes em cirílico, coreano e chinês.
+
 ## 1.3.6
 
 - Opção para os áudios tocarem com o jogo em segundo plano (Alt+Tab). Vem desligada: fica em Configurações, na parte Geral.

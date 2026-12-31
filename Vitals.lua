@@ -3,6 +3,7 @@
 --   corrigida pelo que o jogo diz abertamente (se a mana paga ou não cada magia do grimório).
 -- vida: o aviso vermelho de vida baixa do jogo, fixo em 35%.
 local _, ns = ...
+local L = ns.L
 
 local MANA = 0 -- Enum.PowerType.Mana
 local REARM = 5 -- pontos acima do limite para poder tocar de novo
@@ -124,7 +125,7 @@ local function UndoAudioAssist()
     if saved then value = saved[name] else value = C_CVar.GetCVarDefault(name) end
     if value then C_CVar.SetCVar(name, value) end
   end
-  ns.Chat("O assistente de áudio de combate do jogo, que uma versão anterior mexia, voltou ao que era antes.")
+  ns.Chat(L["O assistente de áudio de combate do jogo, que uma versão anterior mexia, voltou ao que era antes."])
 end
 
 local function HookHealth()
@@ -139,8 +140,10 @@ end
 -- Para conferir no jogo o que o addon está enxergando.
 function ns.PrintVitals()
   local percent, exact = ns.ManaPercent()
-  ns.Chat("Mana " .. (percent and string.format("%d%% (%s)", percent, exact and "exata" or "estimada") or "não usada")
-    .. ", toca em " .. ns.db.manaPercent .. "%, " .. (ns.HealerBlock() and "só para você (" .. ns.HealerBlock() .. ")" or "e o grupo pode ouvir") .. ". Vida: toca em 35%, pelo aviso vermelho do jogo.")
+  local block = ns.HealerBlock()
+  local reading = not percent and L["não usada"] or (exact and L["%d%% (exata)"] or L["%d%% (estimada)"]):format(percent)
+  ns.Chat(L["Mana: %s. Toca em %d%%, %s. Vida: toca em 35%%, pelo aviso vermelho do jogo."]:format(reading, ns.db.manaPercent,
+    block and L["só para você (%s)"]:format(block) or L["e o grupo pode ouvir"]))
 end
 
 local frame = CreateFrame("Frame")
