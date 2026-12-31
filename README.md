@@ -113,6 +113,8 @@ O áudio não viaja pelo jogo: só vai o nome do som, e cada um ouve o arquivo q
 
 Baixe a versão mais recente em **Releases** (ou no CurseForge), extraia a pasta `Olegverso` em `World of Warcraft\_forever_\Interface\AddOns\`, faça o mesmo com um pacote de áudios e reinicie o jogo. Abra a janela pelo botão no minimapa ou com `/ov`, `/oleg` ou `/olegverso`.
 
+<a id="criar-um-pacote"></a>
+
 ### Criar um pacote de áudios
 
 Os seus áudios entram em um pacote, que é um addon pequeno: dois arquivos de texto e uma pasta de arquivos `.ogg`. Não precisa saber programar.
