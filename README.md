@@ -32,6 +32,57 @@ No audio travels through the game: only the name of the sound does, and each pla
 
 Download the latest version from **Releases** (or CurseForge), extract the `Olegverso` folder into `World of Warcraft\_forever_\Interface\AddOns\`, do the same with a sound pack, and restart the game. Open the window with the minimap button, `/ov`, `/oleg` or `/olegverso`.
 
+### Make your own sound pack
+
+Your sounds go in a sound pack, which is a small addon with two text files and a folder of `.ogg` files. No programming needed.
+
+**1.** In `World of Warcraft\_forever_\Interface\AddOns\`, create a folder called `Olegverso_Friends` with a `Sounds` folder inside:
+
+```
+Olegverso_Friends\
+    Olegverso_Friends.toc
+    Pack.lua
+    Sounds\
+        ana-hello.ogg
+        bob-laugh.ogg
+```
+
+**2.** Convert your sounds to `.ogg` (Audacity does it for free: File > Export). Use only lowercase letters, numbers and hyphens in the file names, without accents or spaces.
+
+**3.** With Notepad, create `Olegverso_Friends.toc`. It needs the same name as the folder:
+
+```
+## Interface: 16001
+## Title: Olegverso: Friends
+## Version: 1.0.0
+## Dependencies: Olegverso
+
+Pack.lua
+```
+
+**4.** Create `Pack.lua`, with one line per sound: file name without `.ogg`, person or group, name on the screen, and length in seconds:
+
+```
+Olegverso.RegisterPack("friends", "Friends", "Interface\\AddOns\\Olegverso_Friends\\Sounds\\", {
+  { "ana-hello", "Ana", "Hello", 1.5 },
+  { "bob-laugh", "Bob", "Laugh", 2.0 },
+})
+```
+
+**5.** Restart the game. Your pack shows up in the window.
+
+**6.** Send the whole folder to your friends. They need the same pack to hear your sounds.
+
+**If the pack does not show up:** check that Windows did not save the files as `Pack.lua.txt` or `.toc.txt`, and that the folder name is the same in all three places.
+
+**Many sounds?** Download this repository, install [Node.js](https://nodejs.org) and [ffmpeg](https://ffmpeg.org), and run:
+
+    node tools/pack.mjs "C:\Sounds\Friends" "Friends"
+
+The pack is created next to the repository folder. Copy it to `AddOns`. A file called `Person - Phrase.mp3` becomes the sound "Phrase" under "Person"; people with a single sound go to "Outros" (others). It evens out the volume and makes the quieter copies for the lower half of the volume bar.
+
+Only share sounds that you have the right to share, and ask people before using their voice.
+
 ---
 
 ## Português
@@ -64,11 +115,54 @@ Baixe a versão mais recente em **Releases** (ou no CurseForge), extraia a pasta
 
 ### Criar um pacote de áudios
 
-    pwsh tools/build.ps1 -Audios "C:\Audios\Contrato" -Guilda "Contrato"
+Os seus áudios entram em um pacote, que é um addon pequeno: dois arquivos de texto e uma pasta de arquivos `.ogg`. Não precisa saber programar.
 
-Precisa de ffmpeg, node e luajit. O pacote é criado ao lado da pasta do addon (`Olegverso_contrato`), e o script testa, instala no jogo e deixa os zips em `dist/`. Pacotes novos ainda pedem ajuste no `tools/test.lua`, que confere o Contrato.
+**1.** Em `World of Warcraft\_forever_\Interface\AddOns\`, crie uma pasta chamada `Olegverso_Amigos`, com uma pasta `Sounds` dentro:
 
-O arquivo `Pessoa - Frase.mp3` vira o som "Frase" no grupo "Pessoa". Renomear um arquivo cria outro som: favoritos e quem ainda tem o pacote antigo deixam de encontrá-lo.
+```
+Olegverso_Amigos\
+    Olegverso_Amigos.toc
+    Pack.lua
+    Sounds\
+        ana-bom-dia.ogg
+        beto-risada.ogg
+```
+
+**2.** Converta os áudios para `.ogg` (o Audacity faz isso de graça: Arquivo > Exportar). No nome do arquivo, use só letras minúsculas, números e hífen, sem acento nem espaço.
+
+**3.** No Bloco de Notas, crie o `Olegverso_Amigos.toc`. Ele precisa ter o mesmo nome da pasta:
+
+```
+## Interface: 16001
+## Title: Olegverso: Amigos
+## Version: 1.0.0
+## Dependencies: Olegverso
+
+Pack.lua
+```
+
+**4.** Crie o `Pack.lua`, com uma linha por áudio: nome do arquivo sem `.ogg`, pessoa ou grupo, nome na tela e duração em segundos:
+
+```
+Olegverso.RegisterPack("amigos", "Amigos", "Interface\\AddOns\\Olegverso_Amigos\\Sounds\\", {
+  { "ana-bom-dia", "Ana", "Bom dia", 1.5 },
+  { "beto-risada", "Beto", "Risada", 2.0 },
+})
+```
+
+**5.** Reinicie o jogo. O seu pacote aparece na janela.
+
+**6.** Mande a pasta inteira para os amigos. Eles precisam do mesmo pacote para ouvir os seus áudios.
+
+**Se o pacote não aparecer:** veja se o Windows não salvou os arquivos como `Pack.lua.txt` ou `.toc.txt`, e se o nome da pasta está igual nos três lugares.
+
+**Muitos áudios?** Baixe este repositório, instale o [Node.js](https://nodejs.org) e o [ffmpeg](https://ffmpeg.org) e rode:
+
+    node tools/pack.mjs "C:\Sounds\Amigos" "Amigos"
+
+O pacote é criado ao lado da pasta do repositório. Copie para `AddOns`. O arquivo `Pessoa - Frase.mp3` vira o som "Frase" no grupo "Pessoa"; quem só tem um áudio vai para "Outros". Ele iguala o volume e cria as cópias mais baixas para a metade de baixo da barra. Renomear um arquivo depois muda só o nome na tela: os favoritos continuam valendo.
+
+Compartilhe só áudios que você pode compartilhar, e peça permissão antes de usar a voz de alguém.
 
 ### Arte
 
