@@ -387,7 +387,16 @@ end
 
 -- Quem está com o addon ligado. Um pergunta e todos ouvem as respostas; quem acabou de responder não repete.
 local REPLY_GAP, REPLY_DELAY, REPLY_WAIT = 15, 3, 5 -- segundos
-local online, answered = {}, {} -- nome completo -> { version, at }; "GROUP"/"GUILD" -> hora da última resposta
+local online, answered = {}, {} -- nome completo -> { version, at, packs }; "GROUP"/"GUILD" -> hora da última resposta
+
+-- Os ids dos pacotes daqui. Vai à parte da versão: até a 1.3.7, o addon só entende o "here" com o número e mais nada.
+local function MyPacks()
+  local text = "packs"
+  for _, pack in ipairs(ns.packs) do
+    if pack.id:find("^[%w%-]+$") and #text + 1 + #pack.id <= 255 then text = text .. " " .. pack.id end -- 255: limite do jogo
+  end
+  return text
+end
 
 local function Answer(target)
   if answered[target] and GetTime() - answered[target] < REPLY_GAP then return end
@@ -395,7 +404,10 @@ local function Answer(target)
   answered[target] = GetTime() + delay
   C_Timer.After(delay, function()
     local channel = Channel(target)
-    if channel then Notify(HERE .. Mine(ADDON_NAME), channel) end
+    if channel then
+      Notify(HERE .. Mine(ADDON_NAME), channel)
+      Notify(MyPacks(), channel)
+    end
   end)
 end
 
@@ -414,12 +426,18 @@ function ns.AskOnline()
   if not group and not guild then return L["Você está sem grupo e sem guilda."] end
 end
 
--- { { name, version }, ... }: eu primeiro, os outros por nome.
+local function PackSet(text)
+  local set = {}
+  for id in text:gmatch("[%w%-]+") do set[id] = true end
+  return set
+end
+
+-- { { name, version, packs }, ... }: eu primeiro, os outros por nome. packs: id -> true; nil se a pessoa não disse (addon até a 1.3.7).
 function ns.Online()
   local list = {}
-  for name, seen in pairs(online) do list[#list + 1] = { name = Ambiguate(name, "short"), version = seen.version } end
+  for name, seen in pairs(online) do list[#list + 1] = { name = Ambiguate(name, "short"), version = seen.version, packs = seen.packs } end
   table.sort(list, function(a, b) return a.name < b.name end)
-  tinsert(list, 1, { name = L["Você"], version = Mine(ADDON_NAME) })
+  tinsert(list, 1, { name = L["Você"], version = Mine(ADDON_NAME), packs = PackSet(MyPacks():sub(7)) })
   return list
 end
 
@@ -434,9 +452,19 @@ function ns.Receive(prefix, text, channel, sender)
   if text == WHO or Number(here or nil) then
     if IsEcho(text, sender) then return end
     if not here then return Answer(guild and "GUILD" or "GROUP") end
-    online[FullName(sender)] = { version = here, at = GetTime() }
+    local name = FullName(sender)
+    online[name] = { version = here, at = GetTime(), packs = online[name] and online[name].packs }
     Newer(ADDON_NAME, here)
     if ns.OnOnline then ns.OnOnline() end
+    return
+  end
+  local packs = text:match("^packs([ %w%-]*)$")
+  if packs then
+    local seen = not IsEcho(text, sender) and online[FullName(sender)]
+    if seen then
+      seen.packs = PackSet(packs)
+      if ns.OnOnline then ns.OnOnline() end
+    end
     return
   end
   if text ~= STOP and not text:find("^[%w%-]+/[%w%-]+$") then return end

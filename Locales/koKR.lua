@@ -403,3 +403,13 @@ L["Áudios novos: %s %s"] =
   "새 소리: %s %s"
 L["Ouvir: só você ouve"] =
   "듣기: 나만 들음"
+L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."] =
+  "팩을 알 수 없음: 이 사람의 애드온이 1.3.8보다 이전 버전입니다."
+L["Usa: %s"] =
+  "사용 중: %s"
+L["Não tem: %s"] =
+  "없음: %s"
+L["Quem usa cada pacote"] =
+  "누가 어떤 팩을 쓰는지"
+L["Em Online, passe o mouse no nome da pessoa para ver os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8."] =
+  "접속 창에서 이름에 마우스를 올리면 그 사람이 쓰는 팩과 내 팩 중 없는 팩을 볼 수 있습니다. 상대방도 1.3.8이 필요합니다."

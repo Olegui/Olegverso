@@ -20,7 +20,7 @@ The addon has no sounds of its own: it needs a **sound pack**, which is a separa
 - **Soundpad:** up to 40 favorites and a search for any sound, in a small window that you can move, resize and fade (0% to 100%) when the mouse leaves it. Open it with the arrow button at the top of the window. Right-click a favorite to give it a key.
 - **When you receive a sound:** a small window shows who sent it, how long is left and a button to stop it only for you. Move it or turn it off in the settings.
 - **Volume:** turn the sounds up or down in the window, only for you, without touching the game's sound options.
-- **Online:** a separate window lists who in your group and guild has the addon running right now, and their version.
+- **Online:** a separate window lists who in your group and guild has the addon running right now, and their version. Hover over a name to see which packs that person uses and which of yours they do not have.
 - **Your choice:** mute people, or turn off the group or the guild.
 - **End of fight:** one sound for when you are the top damage and one for the top healing in your group, and the chat says who it was. Bosses only or every fight; on bosses it can also play for the group or raid.
 - **What's new:** after an update, a window tells you what changed and lists the new sounds of your packs, with a button to listen. To see it again, `/ov novidades`.
@@ -101,7 +101,7 @@ O addon não traz nenhum áudio: ele precisa de um **pacote de áudios**, que é
 - **Soundpad:** até 40 favoritos e uma busca de qualquer áudio, numa janela pequena, que você move, redimensiona e deixa mais transparente (de 0% a 100%) quando o mouse sai de cima. Abra pelo botão da seta, no alto da janela. Clique com o botão direito em um favorito para definir a tecla.
 - **Ao receber um áudio:** uma mini janela mostra quem mandou, quanto falta e um botão para parar só para você. Mude o lugar dela ou desligue nas configurações.
 - **Volume:** aumente ou abaixe os áudios na própria janela, só para você, sem mexer nas opções de som do jogo.
-- **Online:** uma janela separada lista quem do grupo e da guilda está com o addon ligado agora, e a versão de cada um.
+- **Online:** uma janela separada lista quem do grupo e da guilda está com o addon ligado agora, e a versão de cada um. Passe o mouse em um nome para ver os pacotes que a pessoa usa e quais dos seus ela não tem.
 - **Você decide:** silencie pessoas ou desligue o grupo ou a guilda.
 - **Fim da luta:** um som para quando você for o top de dano e outro para o top de cura do grupo, e o chat diz quem foi. Só em chefes ou em todos os combates; nos chefes, pode tocar também para o grupo ou a raid.
 - **Novidades:** depois de atualizar, uma janela conta o que mudou e lista os áudios novos dos seus pacotes, com um botão para ouvir. Para ver de novo, `/ov novidades`.

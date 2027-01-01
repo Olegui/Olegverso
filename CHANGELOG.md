@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.8
+
+- Online: com o mouse no nome da pessoa, aparecem os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8.
+
 ## 1.3.7
 
 - O addon aparece no idioma do jogo: alemão, chinês (simplificado e tradicional), coreano, espanhol, francês, inglês, italiano, português e russo. As traduções são automáticas; se algo soar estranho, avise no GitHub.

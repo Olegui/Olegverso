@@ -1318,6 +1318,23 @@ end
 -- Janela separada: quem do grupo e da guilda está com o addon ligado agora.
 local ONLINE_ROWS, ONLINE_AGAIN = 10, 30 -- pessoas por vez; segundos entre uma pergunta e outra
 local people
+-- O que a pessoa usa e, dos meus pacotes, o que ela não tem. Um pacote que eu não tenho aparece pelo id.
+local function PersonTip(person)
+  GameTooltip:SetText(person.name)
+  if not person.packs then return GameTooltip:AddLine(L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."], 1, 1, 1, true) end
+  local has, lacks, mine = {}, {}, {}
+  for _, pack in ipairs(ns.packs) do
+    mine[pack.id] = true
+    tinsert(person.packs[pack.id] and has or lacks, PackName(pack))
+  end
+  local others = {}
+  for id in pairs(person.packs) do if not mine[id] then others[#others + 1] = id end end
+  table.sort(others)
+  for _, id in ipairs(others) do has[#has + 1] = id end
+  GameTooltip:AddLine(#has > 0 and L["Usa: %s"]:format(table.concat(has, ", ")) or L["Nenhum pacote de áudios instalado."], 1, 1, 1, true)
+  if #lacks > 0 then GameTooltip:AddLine(L["Não tem: %s"]:format(table.concat(lacks, ", ")), DIM[1], DIM[2], DIM[3], true) end
+end
+
 local function BuildOnline()
   local art = ns.ONLINE
   people = CreateFrame("Frame", "OlegversoOnline", UIParent)
@@ -1355,6 +1372,9 @@ local function BuildOnline()
       local person = list[index + bar:Offset()]
       row.text:SetText(person and person.name or "")
       row.note:SetText(person and person.version or "")
+      row.person = person
+      row.spot:SetShown(person ~= nil)
+      if person and GameTooltip:IsOwned(row.spot) then row.spot:GetScript("OnEnter")(row.spot) end -- a resposta chegou, ou a lista rolou
     end
     count:SetText(problem or searching and L["Procurando..."] or #list == 1 and L["Ninguém mais com o addon ligado."]
       or L["%d pessoas com o addon ligado"]:format(#list))
@@ -1364,6 +1384,10 @@ local function BuildOnline()
     local row = { text = Text(tray, "GameFontHighlight", 0, y, 142, 21), note = Text(tray, "GameFontHighlightSmall", 146, y, 44, 21, "RIGHT") }
     row.text:SetWordWrap(false)
     row.note:SetTextColor(unpack(DIM))
+    row.spot = CreateFrame("Frame", nil, tray)
+    Place(row.spot, 0, y, 192, 21)
+    Tip(row.spot, function() PersonTip(row.person) end)
+    row.spot:SetMouseClickEnabled(false) -- o clique passa: a janela continua sendo arrastada pela lista
     rows[index] = row
   end
   bar = Scroll(tray, 201, 216, 3, Draw)

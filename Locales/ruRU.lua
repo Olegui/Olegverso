@@ -403,3 +403,13 @@ L["Áudios novos: %s %s"] =
   "Новые звуки: %s %s"
 L["Ouvir: só você ouve"] =
   "Слушать: слышите только вы"
+L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."] =
+  "Наборы неизвестны: у этого игрока версия аддона ниже 1.3.8."
+L["Usa: %s"] =
+  "Использует: %s"
+L["Não tem: %s"] =
+  "Нет: %s"
+L["Quem usa cada pacote"] =
+  "Кто какими наборами пользуется"
+L["Em Online, passe o mouse no nome da pessoa para ver os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8."] =
+  "В окне «В сети» наведите мышь на имя, чтобы увидеть наборы этого игрока и каких из ваших у него нет. Ему тоже нужна версия 1.3.8."

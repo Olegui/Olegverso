@@ -405,3 +405,13 @@ L["Áudios novos: %s %s"] =
   "New sounds: %s %s"
 L["Ouvir: só você ouve"] =
   "Listen: only you hear it"
+L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."] =
+  "Cannot tell which packs: this person's addon is older than 1.3.8."
+L["Usa: %s"] =
+  "Uses: %s"
+L["Não tem: %s"] =
+  "Does not have: %s"
+L["Quem usa cada pacote"] =
+  "Who uses each pack"
+L["Em Online, passe o mouse no nome da pessoa para ver os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8."] =
+  "In Online, hover over a person's name to see the packs they use and which of yours they do not have. They need 1.3.8 too."

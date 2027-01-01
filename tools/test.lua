@@ -82,7 +82,7 @@ for name in ([[SetSize SetWidth SetHeight SetPoint SetAllPoints SetFrameStrata S
   EnableKeyboard SetClampedToScreen RegisterForDrag SetJustifyH SetJustifyV SetWordWrap SetAutoFocus SetMaxLetters SetFontObject
   RegisterForClicks SetHitRectInsets HasFocus RegisterEvent RegisterUnitEvent UnregisterEvent ClearFocus ClearAllPoints
   StartMoving StopMovingOrSizing CreateTitle SetTexture SetTexCoord SetBlendMode SetAlpha SetVertexColor SetTextColor
-  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing AddMaskTexture]]):gmatch("%S+") do METHODS[name] = function() end end
+  SetShadowColor SetColorTexture SetRotation SetTextInsets SetMaxLines SetNormalTexture SetPushedTexture SetHighlightTexture SetStatusBarTexture SetStatusBarColor SetOrientation SetGradient SetScrollChild SetThumbTexture SetValueStep SetObeyStepOnDrag EnableMouseWheel SetOwner AddLine SetResizable SetResizeBounds StartSizing AddMaskTexture SetMouseClickEnabled]]):gmatch("%S+") do METHODS[name] = function() end end
 local menus, frames = {}, {}
 local function Widget(kind)
   local w = setmetatable({ kind = kind, shown = true, scripts = {}, items = {}, label = "" }, { __index = METHODS })
@@ -105,6 +105,8 @@ function METHODS:Show() if not self.shown then self.shown = true; if self.script
 function METHODS:Hide() if self.shown then self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end end
 function METHODS:SetShown(on) if on then self:Show() else self:Hide() end end
 function METHODS:IsShown() return self.shown end
+function METHODS:GetScript(name) return self.scripts[name] end
+function METHODS:IsOwned(frame) return self.owner == frame end
 function METHODS:SetScript(name, fn) assert(fn or name == "OnUpdate"); self.scripts[name] = fn end
 function METHODS:CreateTexture() return Widget("Texture") end
 function METHODS:CreateMaskTexture() return Widget("Mask") end
@@ -624,14 +626,30 @@ Click(mini.stop); Frame(1); assert(not mini.shown); Click(Named("Mudar a posiç�
 
 -- Online: pergunta aos dois canais, responde uma vez só, ignora o próprio eco e tira quem não responde mais.
 local function Written(text) for _, w in ipairs(frames) do if w.kind == "FontString" and w.label == text then return true end end end
-Reset(); Tick(20); wipe(sent); From("Ana-Reino", "who", "GUILD"); From("Bia-Reino", "who", "GUILD"); Tick(4); Is(sent, "GUILD here 1.10.0")
-From("Ana-Reino", "who"); Tick(4); Is(sent, "GUILD here", "PARTY here"); Tick(20); From("Ana-Reino", "who", "GUILD"); Tick(4); assert(#sent == 3)
+Reset(); Tick(20); wipe(sent); From("Ana-Reino", "who", "GUILD"); From("Bia-Reino", "who", "GUILD"); Tick(4); Is(sent, "GUILD here 1.10.0", "GUILD packs contrato")
+From("Ana-Reino", "who"); Tick(4); Is(sent, "GUILD here", "GUILD packs", "PARTY here", "PARTY packs"); Tick(20); From("Ana-Reino", "who", "GUILD"); Tick(4); assert(#sent == 6)
 Reset(); Tick(0); From("Ana-Reino", "here x"); From("Ana-Reino", "here "); assert(#ns.Online() == 1); Is(played); Is(printed)
 SlashCmdList.OLEGVERSO(""); local volume = OlegversoFrame.volume; assert(volume:GetValue() == 4 and Written("50%"))
 Click(volume.less); assert(db.volume == 80 and Written("40%") and ns.status == "Volume em 40%."); volume:SetValue(0); assert(db.volume == 20 and Written("10%"))
 Click(volume.less); assert(db.volume == 20); for _ = 1, 9 do Click(volume.more) end; assert(db.volume == 1000 and Written("100%")); volume:SetValue(4); assert(db.volume == 100)
 Click(Named("Online")); Is(sent, "PARTY who", "GUILD who"); assert(OlegversoOnline.shown and Written("Procurando..."))
 From("Eu Sobrenome", "who"); From("Eu Sobrenome", "who", "GUILD"); Tick(1); From("Bia-Reino", "here 1.1.1", "GUILD"); From("Bia-Reino", "here 1.1.1"); From("Ana-Reino", "here 1.1.2")
+do -- Com o cursor no nome: o que a pessoa usa e, dos meus, o que ela não tem. Quem tem o addon antigo não diz.
+  local lines, set, add = {}, GameTooltip.SetText, GameTooltip.AddLine
+  GameTooltip.SetText = function(_, text) lines = { text } end; GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+  local function Hover(name) -- a linha de quem está online com esse nome
+    for index, w in ipairs(frames) do if w.kind == "FontString" and w.label == name and frames[index + 2] and frames[index + 2].scripts.OnEnter then
+      GameTooltip.owner = frames[index + 2]; GameTooltip.owner.scripts.OnEnter(GameTooltip.owner); return table.concat(lines, " | ") end end
+    error(name)
+  end
+  assert(Hover("Ana"):find("anterior à 1.3.8", 1, true)); From("Ana-Reino", "packs memes contrato")
+  assert(table.concat(lines, " | ") == "Ana | Usa: Contrato, memes") -- o balão aberto se atualiza
+  From("Ana-Reino", "packs memes", "GUILD"); From("Ana-Reino", "here 1.1.2"); assert(Hover("Ana") == "Ana | Usa: memes | Não tem: Contrato")
+  From("Ana-Reino", "packs"); assert(Hover("Ana") == "Ana | Nenhum pacote de áudios instalado. | Não tem: Contrato")
+  From("Ana-Reino", "packs |cff"); From("Zeca-Reino", "packs memes"); assert(Hover("Ana"):find("Nenhum") and #ns.Online() == 3) -- lixo, e quem não respondeu antes
+  assert(Hover("Você") == "Você | Usa: Contrato"); Is(played); Is(printed)
+  GameTooltip.SetText, GameTooltip.AddLine, GameTooltip.owner = set, add, nil
+end
 Tick(4); assert(#sent == 2 and Written("3 pessoas com o addon ligado") and Written("1.1.2"))
 local list = ns.Online(); assert(#list == 3 and list[1].name == "Você" and list[2].name == "Ana" and list[3].version == "1.1.1")
 Tick(25); OlegversoOnline.scripts.OnUpdate(OlegversoOnline, 31); assert(#sent == 4); From("Bia-Reino", "here 1.1.1"); Tick(5)

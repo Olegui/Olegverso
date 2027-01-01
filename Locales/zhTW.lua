@@ -403,3 +403,13 @@ L["Áudios novos: %s %s"] =
   "新音效：%s %s"
 L["Ouvir: só você ouve"] =
   "試聽：只有你能聽到"
+L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."] =
+  "無法得知音效包：此人的插件版本早於1.3.8。"
+L["Usa: %s"] =
+  "使用：%s"
+L["Não tem: %s"] =
+  "沒有：%s"
+L["Quem usa cada pacote"] =
+  "誰在使用哪些音效包"
+L["Em Online, passe o mouse no nome da pessoa para ver os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8."] =
+  "在「線上」中，把滑鼠移到名字上，即可查看此人使用的音效包，以及你有而對方沒有的音效包。對方也需要1.3.8。"

@@ -13,7 +13,7 @@
 ## Notes-zhTW: 為你的隊伍和公會準備的音效板。需要音效包。輸入/ov開啟。
 ## Author: Oleg (assantech.com.br)
 ## Category: Assan
-## Version: 1.3.7
+## Version: 1.3.8
 ## SavedVariables: OlegversoDB
 ## AddonCompartmentFunc: Olegverso_Toggle
 ## IconTexture: Interface\AddOns\Olegverso\Art\Icon.tga

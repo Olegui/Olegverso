@@ -403,3 +403,13 @@ L["Áudios novos: %s %s"] =
   "Neue Sounds: %s %s"
 L["Ouvir: só você ouve"] =
   "Anhören: Nur du hörst es"
+L["Não dá para saber os pacotes: o addon desta pessoa é anterior à 1.3.8."] =
+  "Pakete unbekannt: Das Addon dieser Person ist älter als 1.3.8."
+L["Usa: %s"] =
+  "Nutzt: %s"
+L["Não tem: %s"] =
+  "Fehlt: %s"
+L["Quem usa cada pacote"] =
+  "Wer welches Paket nutzt"
+L["Em Online, passe o mouse no nome da pessoa para ver os pacotes que ela usa e os seus que ela não tem. Ela também precisa da 1.3.8."] =
+  "Fahre unter Online mit der Maus über einen Namen, um zu sehen, welche Pakete die Person nutzt und welche von deinen ihr fehlen. Sie braucht ebenfalls 1.3.8."
